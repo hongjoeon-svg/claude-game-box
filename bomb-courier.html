@@ -368,7 +368,7 @@ input{font-family:inherit}
   </div>
   <p class="home-rules">
     <b>📦 초록 정상 상자는 ← 왼쪽</b>, <b>💣 빨간 폭발 상자는 → 오른쪽</b>으로 분류!<br>
-    정답 100점 + 콤보×10 · 오답은 콤보 초기화 + 1초 정지 · <b>7연속 콤보</b>면 1위에게 연막탄 투척<br>
+    정답 100점 + 콤보×10 (최대 +300) · 오답은 콤보 초기화 + 1초 정지 · <b>7연속 콤보</b>면 1위에게 연막탄 투척<br>
     총 3라운드 × 25초 · 2라운드부터 초록색인데 폭탄이 든 <b>함정 상자</b> 등장
   </p>
   <div class="stripe b hazard"></div>
@@ -396,7 +396,7 @@ input{font-family:inherit}
       </div>
       <div class="rule-strip">
         <div class="rule-card"><b>← 📦 정상 배송 / 💣 폐기 처분 →</b>초록 상자는 왼쪽, 빨간 폭탄은 오른쪽으로 스와이프!</div>
-        <div class="rule-card"><b>🔥 100점 + 콤보×10</b>오답 시 콤보 0 + 컨베이어 1초 정지</div>
+        <div class="rule-card"><b>🔥 100점 + 콤보×10 (최대 +300)</b>오답 시 콤보 0 + 컨베이어 1초 정지</div>
         <div class="rule-card"><b>💣 7연속 콤보 = 연막탄</b>현재 1위(내가 1위면 2위)의 화면을 2.5초간 연기로 가려요</div>
       </div>
       <div class="lobby-actions">
@@ -522,6 +522,8 @@ const INTER_MS = 7000;
 const SMOKE_MS = 2500;
 const LOCK_MS = 1000;
 const CHARGE = 7;
+const COMBO_BONUS_MAX = 300;   // 콤보 보너스 상한 (30콤보부터 +300 고정)
+const points = combo => 100 + Math.min(combo * 10, COMBO_BONUS_MAX);
 const TRAP_P = 0.15;          // 2라운드부터 함정 상자 확률
 const MAX_PLAYERS = 30;
 const VEHICLES = ['🚚','🛵','🚛','🏍️','🚐','🛻','🚲','🛺','🚜','🚗','🚕','🚒','🚑','🚓','🏎️','🛴'];
@@ -763,7 +765,7 @@ const Host = {
   applySort(p, ok) {
     if (this.phase !== 'play') return;
     if (ok) {
-      const pts = 100 + p.combo * 10;
+      const pts = points(p.combo);
       p.score += pts; p.roundScore += pts; p.combo++; p.correct++;
       if (p.combo > p.best) p.best = p.combo;
       if (!p.armed) { p.charge++; if (p.charge >= CHARGE) { p.charge = CHARGE; p.armed = true; } }
@@ -1275,7 +1277,7 @@ const Player = {
     setTimeout(() => ghost.remove(), 260);
 
     if (ok) {
-      const pts = 100 + this.combo * 10;
+      const pts = points(this.combo);
       this.score += pts; this.combo++;
       if (!this.armed) { this.charge++; if (this.charge >= CHARGE) { this.charge = CHARGE; this.armed = true; Snd.ready(); vibrate(60); this.toast('💣 연막탄 장전 완료! 1위를 저격하세요'); } }
       Snd.scan(this.combo);
