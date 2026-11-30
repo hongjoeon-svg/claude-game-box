@@ -14,6 +14,9 @@ import {
 } from '../game/design';
 import { ButtonSet } from '../ui/button';
 import { C, card, rr, text, wrapText } from '../ui/draw';
+import { judge, type Check, type Order } from '../game/judge';
+import { drawCustomer } from '../ui/customers';
+import { game } from '../game/state';
 
 // ── 레이아웃 ────────────────────────────────
 export const CASE_CX = 195;
@@ -29,6 +32,8 @@ export interface DecorateParams {
   ownedSheets?: string[];
   ownedCases?: string[];
   caseId?: string;
+  order?: Order | null;
+  customer?: string;
 }
 
 interface Slot {
@@ -99,6 +104,12 @@ export class DecorateScene implements Scene {
   protected tut = 0;
   private toast: { msg: string; t: number } | null = null;
   private caseBounce = new Spring(1, 1, 400, 14);
+  protected order: Order | null = null;
+  protected customer = 'bunny';
+  /** 실시간 주문 조건 체크 (0.3초마다 갱신) */
+  protected live: Check[] = [];
+  private liveTimer = 0;
+  private liveOkPrev = new Set<number>();
 
   constructor() {
     this.setupButtons();
@@ -118,13 +129,32 @@ export class DecorateScene implements Scene {
       enabled: () => this.placed.length > 0,
       onTap: () => this.clearAll(),
     });
+    this.buttons.add({
+      x: 318, y: 478, w: 64, h: 66, label: '납품', sub: '완성!', size: 17, color: C.pinkDeep,
+      visible: () => !!this.order,
+      enabled: () => this.placed.length > 0 && !this.floating,
+      pulse: true,
+      onTap: () => this.deliver(),
+    });
+  }
+
+  /** 납품 → 판정 → 결과 화면 */
+  protected deliver() {
+    const d = this.design();
+    const j = judge(d, this.order, game.tipRate);
+    app.go('result', { design: d, judgement: j, order: this.order, customer: this.customer });
   }
 
   enter(params?: unknown) {
     const p = (params ?? {}) as DecorateParams;
     this.ownedSheets = p.ownedSheets ?? ['basic'];
     this.ownedCases = p.ownedCases ?? ['milk', 'pink'];
-    this.caseId = p.caseId ?? this.ownedCases[0];
+    this.caseId = p.caseId && this.ownedCases.includes(p.caseId) ? p.caseId : this.ownedCases[0];
+    this.order = p.order ?? null;
+    this.customer = p.customer ?? 'bunny';
+    this.live = [];
+    this.liveTimer = 0;
+    this.liveOkPrev.clear();
     this.placed = [];
     this.history = [];
     this.floating = null;
@@ -453,6 +483,9 @@ export class DecorateScene implements Scene {
     const f = this.floating!;
     this.floating = null;
     this.gesture = null;
+    // 따라오던 위치가 아니라 손가락이 있는 곳에 붙인다
+    f.x = f.tx;
+    f.y = f.ty;
     let lx = f.x - CASE_CX, ly = f.y - CASE_CY;
     const onCase = insideCase(lx, ly, 2) && f.y < DRAWER_Y;
     if (!onCase) {
@@ -574,6 +607,14 @@ export class DecorateScene implements Scene {
       }
     }
 
+    if (this.order) {
+      this.liveTimer -= dt;
+      if (this.liveTimer <= 0) {
+        this.liveTimer = 0.3;
+        this.updateLive();
+      }
+    }
+
     for (const g of this.ghosts) g.t += dt / 0.32;
     this.ghosts = this.ghosts.filter((g) => g.t < 1);
 
@@ -631,6 +672,10 @@ export class DecorateScene implements Scene {
 
   /** 상단: 안내 카드 (주문이 있는 모드에선 자식 클래스가 바꿔 그림) */
   protected drawTop(ctx: CanvasRenderingContext2D) {
+    if (this.order) {
+      this.drawOrderCard(ctx);
+      return;
+    }
     const hints = [
       '아래 시트에서 스티커를 잡고 쭈욱~ 떼어보세요',
       '케이스 위에 놓으면 톡! 하고 붙어요',
@@ -640,6 +685,49 @@ export class DecorateScene implements Scene {
     ];
     card(ctx, 16, 16, W - 32, 62, 20, '#ffffff');
     wrapText(ctx, hints[Math.min(this.tut, 4)], W / 2, 28, W - 64, 19, 14.5, C.ink, 'center', 800);
+  }
+
+  private updateLive() {
+    const j = judge(this.design(), this.order, 0);
+    this.live = j.checks;
+    // 새로 충족된 조건이 생기면 반짝 알림
+    j.checks.forEach((c, i) => {
+      if (c.ok && !this.liveOkPrev.has(i) && this.placed.length) {
+        this.liveOkPrev.add(i);
+        sfx.play('star', i, 0.02);
+      } else if (!c.ok) this.liveOkPrev.delete(i);
+    });
+  }
+
+  /** 상단 주문 카드: 손님 얼굴 + 주문 문구 + 조건 체크 칩 */
+  private drawOrderCard(ctx: CanvasRenderingContext2D) {
+    const o = this.order!;
+    card(ctx, 12, 10, W - 24, 106, 22, '#ffffff');
+    ctx.save();
+    rr(ctx, 12, 10, 70, 106, 22);
+    ctx.clip();
+    ctx.fillStyle = '#ffeef5';
+    ctx.fillRect(12, 10, 70, 106);
+    drawCustomer(ctx, this.customer, 47, 56, 0.48, this.time, 'normal');
+    ctx.restore();
+    wrapText(ctx, '“' + o.text + '”', 92, 18, W - 118, 17, 13.5, C.ink, 'left', 800);
+    // 조건 칩
+    ctx.font = `800 11px sans-serif`;
+    let x = 92, y = 76;
+    const checks = this.live.length ? this.live : o.rules.map(() => ({ label: '', ok: false } as Check));
+    checks.forEach((c, i) => {
+      const label = (c.ok ? '✓ ' : '') + (c.label || '…') + (c.progress && !c.ok ? ` ${c.progress}` : '');
+      ctx.font = `800 11px "Apple SD Gothic Neo", sans-serif`;
+      const w = ctx.measureText(label).width + 16;
+      if (x + w > W - 20) { x = 92; y += 21; }
+      const col = c.ok ? C.mintDeep : '#f1e6ec';
+      ctx.fillStyle = col;
+      rr(ctx, x, y, w, 18, 9);
+      ctx.fill();
+      text(ctx, label, x + w / 2, y + 9.5, 11, c.ok ? '#fff' : C.inkSoft);
+      x += w + 5;
+      void i;
+    });
   }
 
   protected swatchRects() {
