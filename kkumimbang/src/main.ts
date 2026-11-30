@@ -28,7 +28,10 @@ async function boot() {
   app.go('title', {}, true);
   // 앱이 백그라운드로 갈 때 저장 (iOS에서 강제 종료 대비)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) game.save(true);
+    if (document.hidden) {
+      game.save(true);
+      sfx.suspend();
+    } else sfx.resume();
   });
   if (import.meta.env.DEV) Object.assign(window, { __app: app, __game: game });
 }

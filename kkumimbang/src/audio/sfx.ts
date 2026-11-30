@@ -5,7 +5,7 @@ import { SOUND_FILES } from '../assets/manifest';
 
 export type SfxName =
   | 'peel' | 'place' | 'press' | 'coatDone' | 'jingle' | 'star' | 'coin'
-  | 'tap' | 'whoosh' | 'bubble' | 'meh' | 'unlock' | 'shutter';
+  | 'tap' | 'whoosh' | 'bubble' | 'meh' | 'unlock' | 'shutter' | 'lift';
 
 let ac: AudioContext | null = null;
 let master: GainNode;
@@ -135,9 +135,11 @@ const synth: Record<SfxName, (t: number, p: number, arg: number) => void> = {
     noise(t + dur * 0.92, 0.025, 'bandpass', 2600 * p, 2600 * p, 2, 0.35);
   },
   /** 톡 : 붙이는 소리. 짧게 떨어지는 사인 + 클릭 + 낮은 몸통 */
-  place(t, p) {
-    osc('sine', 1350 * p, 520 * p, t, 0.035, 0.5, 0.002, 0.08);
-    osc('sine', 230 * p, 160 * p, t, 0.06, 0.32, 0.003, 0.07);
+  place(t, p, size) {
+    // size(스티커 배율)가 클수록 피치를 낮춤
+    const k = p / Math.pow(Math.max(0.5, size || 1), 0.35);
+    osc('sine', 1350 * k, 520 * k, t, 0.035, 0.5, 0.002, 0.08);
+    osc('sine', 230 * k, 160 * k, t, 0.06, 0.32 + (size > 1.3 ? 0.1 : 0), 0.003, 0.07);
     noise(t, 0.014, 'bandpass', 4200, 4200, 1.2, 0.22, 0.001);
   },
   /** 뽁 : 압착. 위로 튀는 팝 + 둥근 저음. arg(0~1)=누른 깊이 → 피치 상승 */
@@ -194,6 +196,11 @@ const synth: Record<SfxName, (t: number, p: number, arg: number) => void> = {
   },
   unlock(t, p) {
     [0, 7, 12, 16].forEach((s, i) => bell(NOTE(s + 7) * p, t + i * 0.06, 0.14, 0.5));
+  },
+  /** 스티커 모서리를 손톱으로 살짝 들 때: 아주 짧은 끈적 틱 */
+  lift(t, p) {
+    noise(t, 0.035, 'bandpass', 5200 * p, 3000 * p, 1.4, 0.16, 0.002);
+    osc('sine', 2400 * p, 1800 * p, t, 0.02, 0.04, 0.001, 0.02);
   },
   shutter(t) {
     noise(t, 0.03, 'highpass', 2000, 2000, 0.7, 0.3, 0.001);
@@ -257,6 +264,13 @@ export const sfx = {
       src.start();
     }
     coatGain.gain.setTargetAtTime(Math.min(1, intensity) * 0.28, a.currentTime, 0.04);
+  },
+  /** 앱이 백그라운드로 가면 오디오 정지 (iOS 배터리·다른 앱 소리 배려) */
+  suspend() {
+    ac?.suspend();
+  },
+  resume() {
+    if (ac && ac.state === 'suspended') ac.resume();
   },
   setEnabled(v: boolean) {
     enabled = v;

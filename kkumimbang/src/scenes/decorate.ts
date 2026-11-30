@@ -29,7 +29,9 @@ const SHEET_STICKER = 80;
 const COAT_RES = 0.5; // 코팅 마스크 해상도
 const COAT_CELL = 16; // 코팅 진행률 계산용 칸 크기
 const COAT_BRUSH = 26;
-const PICKUP_MOVE = 10; // 이만큼 움직이면 붙은 스티커를 다시 집음
+const PICKUP_MOVE = 10;
+/** 케이스 하나에 붙일 수 있는 최대 스티커 수 (성능·판정 안정) */
+const MAX_STICKERS = 40; // 이만큼 움직이면 붙은 스티커를 다시 집음
 const PEEL_DETACH = 34; // 이만큼 끌면 시트에서 완전히 떨어짐
 
 export interface DecorateParams {
@@ -458,6 +460,11 @@ export class DecorateScene implements Scene {
   // ── 동작 ──────────────────────────────────
 
   private startPeel(s: Slot, p: Pointer) {
+    if (this.placed.length >= MAX_STICKERS) {
+      this.showToast(`스티커는 ${MAX_STICKERS}개까지 붙일 수 있어요`);
+      sfx.play('meh');
+      return;
+    }
     s.state = 'peel';
     s.pid = p.id;
     s.sx = p.x;
@@ -473,6 +480,7 @@ export class DecorateScene implements Scene {
     s.uy = -dy / len;
     s.d = 0;
     s.dTarget = 7; // 닿자마자 모서리가 살짝 들림
+    sfx.play('lift');
     haptics.selection();
   }
 
@@ -566,7 +574,7 @@ export class DecorateScene implements Scene {
     this.placed.push(pl);
     this.selected = pl.uid;
     const sx = CASE_CX + lx, sy = CASE_CY + ly;
-    sfx.play('place');
+    sfx.play('place', f.scale); // 큰 스티커일수록 낮고 묵직한 톡
     haptics.light();
     this.fx.ring(sx, sy, STICKER_SIZE * f.scale * 0.55, 'rgba(255,255,255,0.9)', 0.35);
     this.fx.burst('dot', sx, sy, 7, 140, ['#ffd1e3', '#fff3b0', '#c9f2e6', '#ffffff'], 3.2, 0.45);

@@ -19,6 +19,9 @@ interface P {
 
 const MAX = 120;
 
+/** 전역 품질 (app 이 프레임 시간을 보고 자동으로 낮춘다) */
+export const particleQuality = { value: 1 };
+
 export class Particles {
   private pool: P[] = [];
   /** 품질 설정 (0.5 = 절반만 생성). 성능이 떨어지면 낮춘다 */
@@ -52,7 +55,7 @@ export class Particles {
 
   /** 원형으로 퍼지는 버스트 */
   burst(kind: ParticleKind, x: number, y: number, n: number, speed: number, colors: string[], size = 4, max = 0.6, g = 0) {
-    const count = Math.max(1, Math.round(n * this.quality));
+    const count = Math.max(1, Math.round(n * this.quality * particleQuality.value));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + rand(-0.3, 0.3);
       const s = speed * rand(0.55, 1.1);

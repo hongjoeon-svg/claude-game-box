@@ -1,6 +1,7 @@
 // 앱 뼈대: 캔버스 크기 맞춤, 게임 루프, 씬 전환, 포인터 입력 분배
 import { clamp } from './math';
 import { tickWarm } from '../assets/assets';
+import { particleQuality } from './particles';
 
 /** 논리 해상도 (모든 씬은 이 좌표계로 그린다) */
 export const W = 390;
@@ -48,6 +49,10 @@ class App {
   private lastT = 0;
   /** 최근 프레임 시간 (성능 점검용) */
   frameMs = 16.7;
+  /** 실제 update+render 에 걸린 시간 */
+  workMs = 0;
+  private slowTime = 0;
+  private debug = /[?&]debug/.test(location.search);
 
   init(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -190,9 +195,28 @@ class App {
     tickWarm();
     const ctx = this.ctx;
     ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+    const w0 = performance.now();
     if (this.current) {
       this.current.update(dt);
       this.current.render(ctx);
+    }
+    this.workMs = this.workMs * 0.9 + (performance.now() - w0) * 0.1;
+    // 저사양 대응: 2초 이상 프레임이 밀리면 파티클 양을 절반으로
+    if (this.frameMs > 24) this.slowTime += dt;
+    else this.slowTime = Math.max(0, this.slowTime - dt * 0.5);
+    if (this.slowTime > 2 && particleQuality.value > 0.5) {
+      particleQuality.value = 0.5;
+      console.info('[perf] 프레임 저하 감지 → 파티클 품질 낮춤');
+    }
+    if (this.debug) {
+      ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, H - 22, 190, 22);
+      ctx.fillStyle = '#7fffb0';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${(1000 / this.frameMs).toFixed(0)}fps work ${this.workMs.toFixed(1)}ms q${particleQuality.value}`, 6, H - 11);
     }
     if (this.fade > 0) {
       ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
