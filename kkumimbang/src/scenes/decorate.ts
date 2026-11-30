@@ -9,7 +9,7 @@ import { haptics } from '../haptics/haptics';
 import { sheetDef, SHEETS } from '../data/stickers';
 import { caseDef } from '../data/cases';
 import {
-  CASE_H, CASE_W, clipCase, drawCaseBody, drawCaseTop, insideCamera, insideCase, CAM,
+  CASE_H, CASE_W, clipCase, drawCaseBody, drawCaseTop, drawCoat, insideCamera, insideCase, CAM,
   STICKER_SIZE, type Design, type PlacedData,
 } from '../game/design';
 import { ButtonSet } from '../ui/button';
@@ -26,6 +26,9 @@ const DRAWER_Y = 574;
 const SHEET = { x: 14, y: 622, w: 362, h: 206 };
 const SHEET_STICKER = 80;
 
+const COAT_RES = 0.5; // 코팅 마스크 해상도
+const COAT_CELL = 16; // 코팅 진행률 계산용 칸 크기
+const COAT_BRUSH = 26;
 const PICKUP_MOVE = 10; // 이만큼 움직이면 붙은 스티커를 다시 집음
 const PEEL_DETACH = 34; // 이만큼 끌면 시트에서 완전히 떨어짐
 
@@ -103,9 +106,24 @@ export class DecorateScene implements Scene {
   private tmp = document.createElement('canvas');
   /** 튜토리얼 진행: 0 떼기 → 1 붙이기 → 2 압착 → 3 회전 안내 → 4 끝 */
   protected tut = 0;
+  private tutT = 0;
   private toast: { msg: string; t: number } | null = null;
   private caseBounce = new Spring(1, 1, 400, 14);
   protected order: Order | null = null;
+  // ── 코팅 ──
+  protected coated = false;
+  protected coatMode = false;
+  private coatMask = document.createElement('canvas');
+  private coatLayer = document.createElement('canvas');
+  private coatCells = new Uint8Array(0);
+  private coatInside = new Uint8Array(0);
+  private coatTotal = 0;
+  private coatCount = 0;
+  private coatLast: { x: number; y: number } | null = null;
+  private coatPid = -1;
+  private coatSpeed = 0;
+  private coatShine = -1;
+  private coatTick = 0;
   protected customer = 'bunny';
   /** 실시간 주문 조건 체크 (0.3초마다 갱신) */
   protected live: Check[] = [];
@@ -137,9 +155,18 @@ export class DecorateScene implements Scene {
       onTap: () => this.clearAll(),
     });
     this.buttons.add({
+      x: 318, y: 400, w: 64, h: 62, label: '', size: 15, color: C.lilac,
+      icon: (ctx, x, y) => {
+        text(ctx, this.coatMode ? '그만' : this.coated ? '코팅됨' : '코팅', x, y, this.coated ? 13 : 16, '#fff');
+      },
+      sub: '반짝 마감',
+      enabled: () => this.placed.length > 0 && !this.coated && !this.floating,
+      onTap: () => (this.coatMode ? this.exitCoat(true) : this.enterCoat()),
+    });
+    this.buttons.add({
       x: 318, y: 478, w: 64, h: 66, label: '납품', sub: '완성!', size: 17, color: C.pinkDeep,
       visible: () => !!this.order,
-      enabled: () => this.placed.length > 0 && !this.floating,
+      enabled: () => this.placed.length > 0 && !this.floating && !this.coatMode,
       pulse: true,
       onTap: () => this.deliver(),
     });
@@ -161,6 +188,10 @@ export class DecorateScene implements Scene {
     this.customer = p.customer ?? 'bunny';
     this.live = [];
     this.liveTimer = 0;
+    this.coated = false;
+    this.coatMode = false;
+    this.coatShine = -1;
+    this.initCoat();
     this.liveOkPrev.clear();
     this.placed = [];
     this.history = [];
@@ -197,12 +228,14 @@ export class DecorateScene implements Scene {
     return JSON.stringify({ c: this.caseId, s: this.placed.map(toData) });
   }
   protected pushHistory() {
+    this.uncoat();
     this.history.push(this.snapshot());
     if (this.history.length > 40) this.history.shift();
   }
   protected undo() {
     const snap = this.history.pop();
     if (!snap) return;
+    this.uncoat();
     const o = JSON.parse(snap) as { c: string; s: PlacedData[] };
     this.caseId = o.c;
     this.placed = o.s.map((d) => makePlaced(d));
@@ -224,7 +257,7 @@ export class DecorateScene implements Scene {
 
   /** 지금 디자인 (판정·저장용) */
   design(): Design {
-    return { caseId: this.caseId, stickers: this.placed.map(toData), coated: false };
+    return { caseId: this.caseId, stickers: this.placed.map(toData), coated: this.coated };
   }
 
   showToast(msg: string) {
@@ -235,6 +268,15 @@ export class DecorateScene implements Scene {
 
   pointerDown(p: Pointer) {
     this.ptrs.set(p.id, { x: p.x, y: p.y });
+    if (this.coatMode) {
+      if (this.buttons.down(p)) return;
+      if (this.coatPid < 0) {
+        this.coatPid = p.id;
+        this.coatLast = null;
+        this.coatStroke(p.x, p.y);
+      }
+      return;
+    }
 
     // 두 번째 손가락: 들고 있는 스티커 회전/크기
     if (this.floating && p.id !== this.floating.pid) {
@@ -312,6 +354,10 @@ export class DecorateScene implements Scene {
 
   pointerMove(p: Pointer) {
     this.ptrs.set(p.id, { x: p.x, y: p.y });
+    if (this.coatMode) {
+      if (p.id === this.coatPid) this.coatStroke(p.x, p.y);
+      return;
+    }
     // 떼는 중
     for (const s of this.slots) {
       if (s.state === 'peel' && s.pid === p.id) {
@@ -342,6 +388,11 @@ export class DecorateScene implements Scene {
   pointerUp(p: Pointer) {
     this.ptrs.delete(p.id);
     if (this.buttons.up(p)) return;
+    if (p.id === this.coatPid) {
+      this.coatPid = -1;
+      this.coatLast = null;
+      return;
+    }
 
     for (const s of this.slots) {
       if (s.state === 'peel' && s.pid === p.id) {
@@ -616,6 +667,11 @@ export class DecorateScene implements Scene {
       }
     }
 
+    // 두 손가락 안내는 몇 초 보여주고 넘어감 (PC에선 못 하니까)
+    if (this.tut === 3) {
+      this.tutT += dt;
+      if (this.tutT > 5) this.tut = 4;
+    }
     if (this.order) {
       this.liveTimer -= dt;
       if (this.liveTimer <= 0) {
@@ -631,7 +687,133 @@ export class DecorateScene implements Scene {
       this.toast.t -= dt;
       if (this.toast.t <= 0) this.toast = null;
     }
+    // 코팅 소리: 문지르는 속도에 따라
+    this.coatSpeed = Math.max(0, this.coatSpeed - dt * 4);
+    sfx.setCoat(this.coatMode ? this.coatSpeed : 0);
+    if (this.coatShine >= 0) {
+      this.coatShine += dt * 0.9;
+      if (this.coatShine > 1.2) this.coatShine = -1;
+    }
     this.fx.update(dt);
+  }
+
+  exit() {
+    sfx.setCoat(0);
+  }
+
+  // ── 코팅 ──────────────────────────────────
+
+  private initCoat() {
+    this.coatMask.width = Math.ceil(CASE_W * COAT_RES);
+    this.coatMask.height = Math.ceil(CASE_H * COAT_RES);
+    const cols = Math.ceil(CASE_W / COAT_CELL), rows = Math.ceil(CASE_H / COAT_CELL);
+    this.coatCells = new Uint8Array(cols * rows);
+    this.coatInside = new Uint8Array(cols * rows);
+    this.coatTotal = 0;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const lx = -CASE_W / 2 + (c + 0.5) * COAT_CELL, ly = -CASE_H / 2 + (r + 0.5) * COAT_CELL;
+        if (insideCase(lx, ly, 4) && !insideCamera(lx, ly)) {
+          this.coatInside[r * cols + c] = 1;
+          this.coatTotal++;
+        }
+      }
+    this.coatCount = 0;
+  }
+
+  private enterCoat() {
+    this.selected = -1;
+    this.coatMode = true;
+    this.initCoat();
+    this.showToast('케이스를 손가락으로 쓱쓱 문질러요!');
+    sfx.play('whoosh');
+  }
+
+  private exitCoat(cancel: boolean) {
+    this.coatMode = false;
+    this.coatPid = -1;
+    sfx.setCoat(0);
+    if (cancel) this.initCoat();
+  }
+
+  /** 코팅 후에 스티커를 바꾸면 코팅이 벗겨진다 */
+  private uncoat() {
+    if (!this.coated) return;
+    this.coated = false;
+    this.initCoat();
+    this.showToast('스티커를 바꿔서 코팅이 벗겨졌어요');
+  }
+
+  /** 문지른 자리를 마스크에 칠하고 진행률을 올린다 */
+  private coatStroke(x: number, y: number) {
+    const lx = x - CASE_CX, ly = y - CASE_CY;
+    const last = this.coatLast;
+    this.coatLast = { x: lx, y: ly };
+    const g = this.coatMask.getContext('2d')!;
+    g.setTransform(COAT_RES, 0, 0, COAT_RES, (CASE_W / 2) * COAT_RES, (CASE_H / 2) * COAT_RES);
+    g.strokeStyle = '#000';
+    g.fillStyle = '#000';
+    g.lineCap = 'round';
+    g.lineWidth = COAT_BRUSH * 2;
+    g.beginPath();
+    if (last) {
+      g.moveTo(last.x, last.y);
+      g.lineTo(lx, ly);
+      g.stroke();
+    } else {
+      g.arc(lx, ly, COAT_BRUSH, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 칸 표시
+    const cols = Math.ceil(CASE_W / COAT_CELL);
+    const from = last ?? { x: lx, y: ly };
+    const len = Math.hypot(lx - from.x, ly - from.y);
+    const steps = Math.max(1, Math.ceil(len / 6));
+    let gained = 0;
+    for (let i = 0; i <= steps; i++) {
+      const sx = from.x + ((lx - from.x) * i) / steps, sy = from.y + ((ly - from.y) * i) / steps;
+      const c0 = Math.floor((sx - COAT_BRUSH + CASE_W / 2) / COAT_CELL), c1 = Math.floor((sx + COAT_BRUSH + CASE_W / 2) / COAT_CELL);
+      const r0 = Math.floor((sy - COAT_BRUSH + CASE_H / 2) / COAT_CELL), r1 = Math.floor((sy + COAT_BRUSH + CASE_H / 2) / COAT_CELL);
+      for (let r = r0; r <= r1; r++)
+        for (let c = c0; c <= c1; c++) {
+          if (c < 0 || r < 0 || c >= cols) continue;
+          const idx = r * cols + c;
+          if (idx >= this.coatCells.length || !this.coatInside[idx] || this.coatCells[idx]) continue;
+          const cx = -CASE_W / 2 + (c + 0.5) * COAT_CELL, cy = -CASE_H / 2 + (r + 0.5) * COAT_CELL;
+          if (Math.hypot(cx - sx, cy - sy) < COAT_BRUSH * 0.9) {
+            this.coatCells[idx] = 1;
+            this.coatCount++;
+            gained++;
+          }
+        }
+    }
+    if (last) this.coatSpeed = Math.min(1, this.coatSpeed + len / 60);
+    this.coatTick += len;
+    if (this.coatTick > 40) {
+      this.coatTick = 0;
+      haptics.selection();
+    }
+    if (gained || Math.random() < 0.3) {
+      this.fx.emit('spark', x + rand(-14, 14), y + rand(-14, 14), { vy: rand(-40, -10), size: rand(3, 5), max: 0.5, color: ['#ffffff', '#fff3b0', '#ffd1e3', '#c9f2e6'][Math.floor(rand(0, 4))] });
+    }
+    if (this.coatProgress >= 0.92) this.finishCoat();
+  }
+
+  get coatProgress() {
+    return this.coatTotal ? this.coatCount / this.coatTotal : 0;
+  }
+
+  private finishCoat() {
+    this.exitCoat(false);
+    this.coated = true;
+    this.coatShine = 0;
+    sfx.play('coatDone');
+    haptics.success();
+    this.caseBounce.kick(1.03, 0);
+    for (let i = 0; i < 16; i++) {
+      this.fx.emit('spark', CASE_CX + rand(-CASE_W / 2, CASE_W / 2), CASE_CY + rand(-CASE_H / 2, CASE_H / 2), { vy: rand(-30, 0), size: rand(4, 7), max: rand(0.5, 1), color: '#ffffff' });
+    }
+    this.showToast('반짝반짝 코팅 완료!');
   }
 
   // ── 그리기 ────────────────────────────────
@@ -643,6 +825,7 @@ export class DecorateScene implements Scene {
     this.drawCase(ctx);
     this.buttons.render(ctx, this.time);
     this.drawDrawer(ctx);
+    if (this.coatMode) this.drawCoatPanel(ctx);
     for (const g of this.ghosts) {
       const e = g.t * g.t;
       ctx.globalAlpha = 1 - g.t;
@@ -797,7 +980,38 @@ export class DecorateScene implements Scene {
   }
 
   /** 케이스 클립 안 추가 레이어 (코팅 등, 자식 클래스 확장용) */
-  protected drawCaseOverlayInClip(_ctx: CanvasRenderingContext2D) { /* 확장용 */ }
+  protected drawCaseOverlayInClip(ctx: CanvasRenderingContext2D) {
+    if (this.coated) {
+      drawCoat(ctx, CASE_CX, CASE_CY, 1, 1, this.coatShine);
+      return;
+    }
+    if (!this.coatMode) return;
+    // 코팅 중: 문지른 부분만 코팅 레이어가 보이도록 마스크 합성
+    const pr = Math.min(app.pixelRatio, 1.5);
+    const w = Math.ceil(CASE_W * pr), h = Math.ceil(CASE_H * pr);
+    if (this.coatLayer.width !== w) { this.coatLayer.width = w; this.coatLayer.height = h; }
+    const g = this.coatLayer.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    g.setTransform(pr, 0, 0, pr, 0, 0);
+    drawCoat(g, CASE_W / 2, CASE_H / 2, 1, 1);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(0, 0, CASE_W, CASE_H);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(this.coatMask, 0, 0, w, h);
+    ctx.drawImage(this.coatLayer, CASE_CX - CASE_W / 2, CASE_CY - CASE_H / 2, CASE_W, CASE_H);
+    // 아직 안 칠한 곳 안내 (은은한 점선 테두리)
+    ctx.save();
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -this.time * 30;
+    ctx.strokeStyle = 'rgba(198,168,255,0.7)';
+    ctx.lineWidth = 3;
+    rr(ctx, CASE_CX - CASE_W / 2 + 6, CASE_CY - CASE_H / 2 + 6, CASE_W - 12, CASE_H - 12, 32);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   private drawPlacedLive(ctx: CanvasRenderingContext2D, pl: Placed) {
     const sp = sprite(pl.id);
@@ -859,6 +1073,28 @@ export class DecorateScene implements Scene {
     const owned = SHEETS.filter((s) => this.ownedSheets.includes(s.id));
     const w = Math.min(84, (SHEET.w - 4) / owned.length - 4);
     return owned.map((s, i) => ({ id: s.id, name: s.name, color: s.color, x: SHEET.x + 2 + i * (w + 4), y: DRAWER_Y + 10, w, h: 34 }));
+  }
+
+  /** 코팅 중 서랍 위 안내 패널 + 진행 바 */
+  private drawCoatPanel(ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = 'rgba(255,248,251,0.86)';
+    rr(ctx, 0, DRAWER_Y, W, H - DRAWER_Y + 40, 28);
+    ctx.fill();
+    text(ctx, '쓱쓱 문질러서 반짝 코팅!', W / 2, DRAWER_Y + 70, 20, C.ink);
+    text(ctx, '케이스 전체를 골고루 문질러 주세요', W / 2, DRAWER_Y + 100, 13, C.inkSoft, 'center', 700);
+    const bw = 280, bx = W / 2 - bw / 2, by = DRAWER_Y + 130;
+    card(ctx, bx, by, bw, 26, 13, '#f1e6ec', 'rgba(0,0,0,0)', 0);
+    const pgs = Math.min(1, this.coatProgress / 0.92);
+    if (pgs > 0) {
+      const gr = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+      gr.addColorStop(0, '#ffc2d6');
+      gr.addColorStop(0.5, '#d9c8ff');
+      gr.addColorStop(1, '#b8f0e0');
+      ctx.fillStyle = gr;
+      rr(ctx, bx, by, Math.max(26, bw * pgs), 26, 13);
+      ctx.fill();
+    }
+    text(ctx, Math.round(pgs * 100) + '%', W / 2, by + 13.5, 13, C.ink);
   }
 
   private drawDrawer(ctx: CanvasRenderingContext2D) {
@@ -941,7 +1177,7 @@ export class DecorateScene implements Scene {
 
   /** 토스트 등 최상단 */
   protected drawOverlay(ctx: CanvasRenderingContext2D) {
-    if (this.order && !game.data.tutorialDone) {
+    if (this.order && !game.data.tutorialDone && !this.coatMode) {
       const hints = ['시트에서 스티커를 잡고 쭈욱~ 떼어보세요', '케이스 위에 놓으면 톡! 붙어요', '붙인 스티커를 꾹~ 눌렀다 떼면 뽁! 압착', '두 손가락으로 돌리고 키울 수 있어요', ''];
       const h = hints[Math.min(this.tut, 4)];
       if (h) {

@@ -9,6 +9,7 @@ import { ShopScene } from './scenes/shop';
 import { StoreScene } from './scenes/store';
 import { DecorateScene } from './scenes/decorate';
 import { ResultScene } from './scenes/result';
+import { AlbumScene } from './scenes/album';
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -22,6 +23,7 @@ async function boot() {
   app.register('store', () => new StoreScene());
   app.register('decorate', () => new DecorateScene());
   app.register('result', () => new ResultScene());
+  app.register('album', () => new AlbumScene());
   app.init(canvas);
   app.go('title', {}, true);
   // 앱이 백그라운드로 갈 때 저장 (iOS에서 강제 종료 대비)
