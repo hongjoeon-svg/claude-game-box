@@ -1,9 +1,9 @@
 // ★ 저장 로직은 이 파일 하나에만 있다.
-// 지금은 localStorage. Capacitor 앱으로 옮길 때는 아래 backend 만
-// @capacitor/preferences 로 바꾸면 된다 (README 참고):
-//   import { Preferences } from '@capacitor/preferences';
-//   get: async (k) => (await Preferences.get({ key: k })).value
-//   set: async (k, v) => Preferences.set({ key: k, value: v })
+// 기본 저장소는 localStorage(동기). iOS 앱에서는 WKWebView 의 localStorage 가
+// 기기 저장 공간이 부족할 때 지워질 수 있으므로 initStorage() 가 @capacitor/preferences
+// (UserDefaults) 에도 같은 내용을 이중 저장하고, 시작할 때 localStorage 가 비어 있으면 복원한다.
+// 저장소를 완전히 바꾸고 싶으면 setStorageBackend() 로 Backend 를 교체하면 된다.
+import { Capacitor } from '@capacitor/core';
 import type { Design } from '../game/design';
 
 const KEY = 'kkumimbang.save.v1';
@@ -65,6 +65,29 @@ const localBackend: Backend = {
 };
 let backend: Backend = localBackend;
 export function setStorageBackend(b: Backend) { backend = b; }
+
+/** 앱 시작 시 한 번 (게임 데이터 불러오기 전에). 네이티브면 Preferences 와 동기화 */
+export async function initStorage() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    const { Preferences } = await import('@capacitor/preferences');
+    const native = (await Preferences.get({ key: KEY })).value;
+    if (native && !localBackend.get(KEY)) localBackend.set(KEY, native);
+    setStorageBackend({
+      get: localBackend.get,
+      set(k, v) {
+        localBackend.set(k, v);
+        Preferences.set({ key: k, value: v });
+      },
+      remove(k) {
+        localBackend.remove(k);
+        Preferences.remove({ key: k });
+      },
+    });
+  } catch (e) {
+    console.warn('[save] Preferences 연결 실패, localStorage 만 사용', e);
+  }
+}
 
 /** 불러오기 (없거나 깨졌으면 기본값). 예전 버전 데이터는 기본값과 합쳐서 보정 */
 export function loadGame(): SaveData {

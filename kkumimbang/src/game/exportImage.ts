@@ -1,7 +1,8 @@
 // 완성작을 이미지(PNG)로 만들어 저장/공유한다.
 // 웹: 공유 시트(navigator.share, 파일 지원 시) → 안 되면 다운로드
-// ▶ Capacitor 앱: @capacitor/filesystem 으로 임시 파일 저장 후 @capacitor/share 로 공유하도록
-//    saveOrShare() 안쪽만 바꾸면 된다 (README 참고).
+// iOS 앱: @capacitor/filesystem 으로 캐시 폴더에 PNG 저장 → @capacitor/share 공유 시트
+//         (공유 시트의 '이미지 저장'으로 사진 앱에 저장 가능. Info.plist 에 사진 추가 권한 문구 필요)
+import { Capacitor } from '@capacitor/core';
 import { renderDesign, type Design } from './design';
 import { customerDef } from '../ui/customers';
 import { FONT, heartPath, rr, softStar } from '../ui/draw';
@@ -62,6 +63,7 @@ export async function saveOrShare(d: Design): Promise<string> {
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
   if (!blob) return '이미지를 만들지 못했어요';
   const name = `kkumimbang-${d.date ?? Date.now()}.png`;
+  if (Capacitor.isNativePlatform()) return shareNative(canvas, name);
   const file = new File([blob], name, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
@@ -82,4 +84,19 @@ export async function saveOrShare(d: Design): Promise<string> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   return '이미지를 저장했어요!';
+}
+
+/** 네이티브: 캐시에 파일로 쓰고 iOS 공유 시트 열기 */
+async function shareNative(canvas: HTMLCanvasElement, name: string): Promise<string> {
+  try {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    const { Share } = await import('@capacitor/share');
+    const data = canvas.toDataURL('image/png').split(',')[1];
+    const res = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
+    await Share.share({ title: '꾸밈방 완성작', files: [res.uri] });
+    return '공유 시트를 열었어요!';
+  } catch (e) {
+    console.warn('[export] 공유 실패/취소', e);
+    return '공유를 취소했어요';
+  }
 }

@@ -10,10 +10,12 @@ import { StoreScene } from './scenes/store';
 import { DecorateScene } from './scenes/decorate';
 import { ResultScene } from './scenes/result';
 import { AlbumScene } from './scenes/album';
+import { initStorage } from './save/storage';
+import { initNative } from './native';
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
-  await preloadAssets();
+  await Promise.all([preloadAssets(), initStorage(), initNative()]);
   game.load();
   warmSprites(sheetDef('basic').stickers);
   queueWarm(STICKERS.map((s) => s.id));
