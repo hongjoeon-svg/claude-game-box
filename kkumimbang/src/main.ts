@@ -1,33 +1,34 @@
-// 진입점: 에셋 준비 → 씬 등록 → 시작
-import { app, type Scene } from './core/app';
-import { preloadAssets } from './assets/assets';
+// 진입점: 에셋 준비 → 저장 데이터 불러오기 → 씬 등록 → 타이틀
+import { app } from './core/app';
+import { preloadAssets, queueWarm, warmSprites } from './assets/assets';
 import { sfx } from './audio/sfx';
+import { game } from './game/state';
+import { sheetDef, STICKERS } from './data/stickers';
+import { TitleScene } from './scenes/title';
+import { ShopScene } from './scenes/shop';
+import { StoreScene } from './scenes/store';
 import { DecorateScene } from './scenes/decorate';
 import { ResultScene } from './scenes/result';
-import { game } from './game/state';
-
-// (2단계 임시) 가게 화면 대신 바로 다음 주문으로
-class TempShop implements Scene {
-  enter() {
-    const o = game.nextOrder();
-    app.go('decorate', { order: o, customer: game.customer, ownedSheets: game.data.ownedSheets, ownedCases: game.data.ownedCases, caseId: game.data.lastCase }, true);
-  }
-  update() {}
-  render() {}
-}
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   await preloadAssets();
   game.load();
+  warmSprites(sheetDef('basic').stickers);
+  queueWarm(STICKERS.map((s) => s.id));
   app.onFirstGesture(() => sfx.unlock());
+  app.register('title', () => new TitleScene());
+  app.register('shop', () => new ShopScene());
+  app.register('store', () => new StoreScene());
   app.register('decorate', () => new DecorateScene());
   app.register('result', () => new ResultScene());
-  app.register('shop', () => new TempShop());
   app.init(canvas);
-  app.go('shop', {}, true);
-  (window as unknown as { __app: typeof app; __game: typeof game }).__app = app;
-  (window as unknown as { __game: typeof game }).__game = game;
+  app.go('title', {}, true);
+  // 앱이 백그라운드로 갈 때 저장 (iOS에서 강제 종료 대비)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) game.save(true);
+  });
+  if (import.meta.env.DEV) Object.assign(window, { __app: app, __game: game });
 }
 
 boot();

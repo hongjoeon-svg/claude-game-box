@@ -17,6 +17,7 @@ import { C, card, rr, text, wrapText } from '../ui/draw';
 import { judge, type Check, type Order } from '../game/judge';
 import { drawCustomer } from '../ui/customers';
 import { game } from '../game/state';
+import { backArrow } from '../ui/hud';
 
 // ── 레이아웃 ────────────────────────────────
 export const CASE_CX = 195;
@@ -117,6 +118,12 @@ export class DecorateScene implements Scene {
 
   /** 오른쪽 세로 버튼들 (자식 클래스에서 추가 가능) */
   protected setupButtons() {
+    this.buttons.add({
+      x: 8, y: 126, w: 56, h: 32, label: '가게', size: 13, color: '#ffffff', textColor: C.ink, radius: 16,
+      icon: (ctx, x, y) => backArrow(ctx, x + 4, y, C.ink),
+      visible: () => !!this.order,
+      onTap: () => app.go('shop'),
+    });
     this.buttons.add({
       x: 322, y: 140, w: 58, h: 54, label: '', sub: '되돌리기', size: 12, color: '#ffffff', textColor: C.ink,
       icon: (ctx, x, y) => iconUndo(ctx, x, y),
@@ -291,6 +298,8 @@ export class DecorateScene implements Scene {
         if (s.id !== this.caseId) {
           this.pushHistory();
           this.caseId = s.id;
+          game.data.lastCase = s.id;
+          game.save();
           this.caseBounce.kick(0.96, 1.5);
           sfx.play('place');
           haptics.light();
@@ -731,7 +740,7 @@ export class DecorateScene implements Scene {
   }
 
   protected swatchRects() {
-    return this.ownedCases.slice(0, 8).map((id, i) => ({ id, x: 36, y: 152 + i * 46, r: 16 }));
+    return this.ownedCases.slice(0, 8).map((id, i) => ({ id, x: 36, y: 186 + i * 44, r: 16 }));
   }
 
   private drawSwatches(ctx: CanvasRenderingContext2D) {
@@ -932,6 +941,21 @@ export class DecorateScene implements Scene {
 
   /** 토스트 등 최상단 */
   protected drawOverlay(ctx: CanvasRenderingContext2D) {
+    if (this.order && !game.data.tutorialDone) {
+      const hints = ['시트에서 스티커를 잡고 쭈욱~ 떼어보세요', '케이스 위에 놓으면 톡! 붙어요', '붙인 스티커를 꾹~ 눌렀다 떼면 뽁! 압착', '두 손가락으로 돌리고 키울 수 있어요', ''];
+      const h = hints[Math.min(this.tut, 4)];
+      if (h) {
+        const a = 0.75 + 0.25 * Math.sin(this.time * 4);
+        ctx.globalAlpha = a;
+        card(ctx, W / 2 - 140, 551, 280, 22, 11, C.pinkDeep, 'rgba(0,0,0,0)', 0);
+        text(ctx, h, W / 2, 562.5, 12, '#fff');
+        ctx.globalAlpha = 1;
+      }
+      if (this.tut >= 4) {
+        game.data.tutorialDone = true;
+        game.save();
+      }
+    }
     if (this.toast) {
       const a = Math.min(1, this.toast.t * 3);
       ctx.globalAlpha = a;

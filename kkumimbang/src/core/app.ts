@@ -1,5 +1,6 @@
 // 앱 뼈대: 캔버스 크기 맞춤, 게임 루프, 씬 전환, 포인터 입력 분배
 import { clamp } from './math';
+import { tickWarm } from '../assets/assets';
 
 /** 논리 해상도 (모든 씬은 이 좌표계로 그린다) */
 export const W = 390;
@@ -186,6 +187,7 @@ class App {
       }
     }
 
+    tickWarm();
     const ctx = this.ctx;
     ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
     if (this.current) {

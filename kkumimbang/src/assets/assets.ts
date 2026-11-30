@@ -136,6 +136,17 @@ export function warmSprites(ids: string[]) {
   ids.forEach((id) => sprite(id));
 }
 
+const warmQueue: string[] = [];
+/** 나머지 스티커는 한 프레임에 하나씩 천천히 굽는다 (상점을 처음 열 때 멈칫하지 않게) */
+export function queueWarm(ids: string[]) {
+  for (const id of ids) if (!cache.has(id) && !warmQueue.includes(id)) warmQueue.push(id);
+}
+/** 게임 루프에서 매 프레임 호출 */
+export function tickWarm() {
+  const id = warmQueue.shift();
+  if (id && !cache.has(id)) sprite(id);
+}
+
 /**
  * 스티커 로컬 좌표(u,v ∈ [-0.5,0.5], 스프라이트 크기 기준)가 스티커 영역인지
  */
