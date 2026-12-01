@@ -10,7 +10,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:page": "vite build && node scripts/buildPage.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

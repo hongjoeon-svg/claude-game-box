@@ -11,6 +11,7 @@ npm install
 npm run dev        # http://localhost:5173 (같은 와이파이의 폰에서도 Network 주소로 접속 가능)
 npm test           # 위장 판정 단위 테스트 (Vitest)
 npm run build      # 타입 검사 + dist/ 빌드
+npm run build:page # 게임 모음집용 한 장짜리 ../sumbakkochil.html 생성
 ```
 
 ## 폴더 구조
