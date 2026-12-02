@@ -34,6 +34,20 @@ export class UndoStack {
     this.snapCtx.drawImage(this.target, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
   }
 
+  /** 확정하지 않은 획 취소: rect 영역을 "획 이전" 상태로 되돌림 (두 손가락 제스처 시작 시) */
+  revert(rect: Rect) {
+    const r = this.clampRect(rect);
+    if (r.w <= 0 || r.h <= 0) return;
+    const ctx = this.target.getContext('2d')!;
+    // 주의: 'copy' 합성은 그린 영역 밖까지 캔버스 전체를 지워버리므로 쓰지 않음
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(r.x, r.y, r.w, r.h);
+    ctx.drawImage(this.snapshot, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    ctx.restore();
+  }
+
   undo(): boolean {
     const e = this.stack.pop();
     if (!e) return false;

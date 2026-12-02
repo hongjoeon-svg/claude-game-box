@@ -1,48 +1,40 @@
-// 상단 HUD (스테이지 이름 / 단계 / 타이머)
-import { box, text, type Ctx } from '../render/draw';
+// 떠 있는 HUD: 왼쪽 위 스테이지 칩 / 오른쪽 위 타이머 다이얼
+import { box, circle, text, type Ctx } from '../render/draw';
 import { C, FONT, OUTLINE } from '../render/theme';
 
-export const HUD_H = 160;
+export const HUD_TOP = 34;
 
-export function drawHud(ctx: Ctx, stageLabel: string, phaseLabel: string, timeLeft: number, total: number) {
-  ctx.fillStyle = 'rgba(255,246,232,0.94)';
-  ctx.fillRect(0, 0, 1080, HUD_H);
-  ctx.fillStyle = OUTLINE;
-  ctx.fillRect(0, HUD_H - 6, 1080, 6);
-
-  text(ctx, stageLabel, 36, 52, { size: 34, align: 'left', weight: 700 });
-  box(ctx, 36, 84, 230, 56, 28, C.lavender, OUTLINE, 5);
-  text(ctx, phaseLabel, 151, 113, { size: 34 });
-
-  // 타이머: 남은 시간 링 + 숫자
-  const cx = 980, cy = 80, r = 58;
-  const frac = Math.max(0, timeLeft / total);
-  const danger = timeLeft <= 5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = C.white;
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = OUTLINE;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, r - 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
-  ctx.closePath();
-  ctx.fillStyle = danger ? C.coral : C.mint;
-  ctx.fill();
-  const pulse = danger ? 1 + 0.08 * Math.sin(performance.now() / 80) : 1;
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(pulse, pulse);
-  text(ctx, String(Math.ceil(timeLeft)), 0, 4, { size: 54, color: OUTLINE, stroke: C.white, strokeW: 10 });
-  ctx.restore();
+export function drawStageChip(ctx: Ctx, title: string, phase: string, phaseColor: string) {
+  ctx.font = `900 30px ${FONT}`;
+  const w = Math.max(260, ctx.measureText(title).width + 56);
+  box(ctx, 28, HUD_TOP + 6, w, 62, 31, '#15101f', null);
+  box(ctx, 28, HUD_TOP, w, 62, 31, C.ink, null);
+  text(ctx, title, 56, HUD_TOP + 33, { size: 30, color: C.white, align: 'left', weight: 900 });
+  const pw = 230;
+  box(ctx, 40, HUD_TOP + 76, pw, 50, 25, phaseColor, OUTLINE, 5);
+  text(ctx, phase, 40 + pw / 2, HUD_TOP + 102, { size: 28, weight: 900 });
 }
 
-/** 화면 중앙 상단 말풍선 안내 */
-export function drawHint(ctx: Ctx, msg: string, y: number) {
-  ctx.font = `800 36px ${FONT}`;
-  const w = Math.min(1000, ctx.measureText(msg).width + 90);
-  box(ctx, 540 - w / 2, y, w, 76, 38, C.white, OUTLINE, 5);
-  text(ctx, msg, 540, y + 40, { size: 36 });
+/** 토마토 타이머 느낌의 원형 다이얼. 5초 이하면 빨갛게 떨림 */
+export function drawTimer(ctx: Ctx, timeLeft: number, total: number, t: number) {
+  const cx = 984, cy = HUD_TOP + 62, r = 62;
+  const danger = timeLeft <= 5;
+  const shake = danger ? Math.sin(t * 40) * 3 : 0;
+  ctx.save();
+  ctx.translate(cx + shake, cy);
+  circle(ctx, 0, 8, r, OUTLINE, null);
+  circle(ctx, 0, 0, r, C.white, OUTLINE, 6);
+  const frac = Math.max(0, Math.min(1, timeLeft / total));
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, r - 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+  ctx.closePath();
+  ctx.fillStyle = danger ? C.coral : frac > 0.5 ? C.mint : C.lemon;
+  ctx.fill();
+  // 꼭지
+  box(ctx, -12, -r - 16, 24, 18, 6, C.leaf, OUTLINE, 5);
+  const pulse = danger ? 1 + 0.1 * Math.max(0, Math.sin(t * 2 * Math.PI)) : 1;
+  ctx.scale(pulse, pulse);
+  text(ctx, String(Math.ceil(timeLeft)), 0, 4, { size: 56, weight: 900, color: C.ink, stroke: C.white, strokeW: 12 });
+  ctx.restore();
 }
