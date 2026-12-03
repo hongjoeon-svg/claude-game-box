@@ -52,11 +52,11 @@ html, body {
 /* ---- 하단 조작부 ---- */
 #controls {
   display: flex; align-items: center; gap: 14px;
-  padding: 10px 16px 16px;
+  padding: 8px 16px 14px;
 }
 #lever { flex: 1; min-width: 0; }
 #lever .track {
-  position: relative; height: 76px; border-radius: 38px;
+  position: relative; height: 68px; border-radius: 34px;
   background: linear-gradient(#1b0f2b, #2c1a44);
   border: 3px solid #5b3b8c;
   box-shadow: inset 0 4px 10px rgba(0,0,0,0.5);
@@ -71,7 +71,7 @@ html, body {
 #lever .arrow.on { color: #ffe14d; }
 #lever .knob {
   position: absolute; left: 50%; top: 50%;
-  width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  width: 58px; height: 58px; margin: -29px 0 0 -29px;
   pointer-events: none;
   transition: transform 0.18s cubic-bezier(.3,1.6,.5,1);
 }
@@ -81,9 +81,9 @@ html, body {
   background: radial-gradient(circle at 35% 30%, #ffb3cf, #ff4f8b 50%, #b81f58);
   box-shadow: 0 6px 0 #7d1239, 0 8px 14px rgba(0,0,0,0.5);
 }
-.lever-hint { text-align: center; font-size: 12px; opacity: 0.55; margin-top: 6px; }
+.lever-hint { text-align: center; font-size: 11px; opacity: 0.5; margin-top: 4px; }
 #dropBtn {
-  flex: none; width: 108px; height: 108px; border-radius: 50%;
+  flex: none; width: 96px; height: 96px; border-radius: 50%;
   border: none; color: #3a1f00;
   background: radial-gradient(circle at 35% 30%, #fff6b8, #ffd23f 45%, #e09a00);
   box-shadow: 0 8px 0 #a86a00, 0 12px 18px rgba(0,0,0,0.45);
@@ -94,6 +94,74 @@ html, body {
 #dropBtn:active, #dropBtn.pressed { transform: translateY(6px); box-shadow: 0 2px 0 #a86a00, 0 4px 8px rgba(0,0,0,0.45); }
 #dropBtn:disabled { filter: grayscale(0.85) brightness(0.7); }
 .disabled-lever { opacity: 0.5; }
+
+/* ---- 상점 / 부스트 바 ---- */
+#actionBar { display: flex; gap: 10px; padding: 4px 16px 0; }
+.bar-btn {
+  position: relative; flex: 1; height: 48px; border-radius: 14px;
+  border: 2px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.35);
+  color: #fff; font: 800 15px inherit; font-family: inherit;
+}
+.bar-btn:active { transform: scale(0.97); }
+.bar-btn.boost { background: linear-gradient(#ff8a3d, #e2457f); border-color: rgba(255,255,255,0.3); }
+.bar-btn.boost.active { background: linear-gradient(#ffcf3d, #ff8a3d); color: #3a1f00; }
+.bar-btn:disabled { opacity: 0.85; }
+.badge {
+  position: absolute; top: -6px; right: -4px; width: 22px; height: 22px; border-radius: 50%;
+  background: #ff3b5c; color: #fff; font-size: 14px; line-height: 22px; font-weight: 900;
+  animation: bob 1s ease-in-out infinite;
+}
+@keyframes bob { 50% { transform: translateY(-3px); } }
+.pill.boosted { border-color: #ffcf3d; box-shadow: 0 0 12px rgba(255,207,61,0.6); }
+.pill.boosted::after { content: '×2'; color: #ffcf3d; font-size: 14px; margin-left: 2px; }
+.pill.sm { font-size: 16px; padding: 4px 10px 4px 6px; }
+.coin-icon.sm { width: 16px; height: 16px; display: inline-block; vertical-align: -2px; margin-right: 3px; }
+
+.sheet { position: fixed; inset: 0; z-index: 40; }
+.sheet-backdrop { position: absolute; inset: 0; background: rgba(10,4,20,0.55); opacity: 0; transition: opacity 0.2s; }
+.sheet-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto;
+  max-height: 78vh; display: flex; flex-direction: column;
+  background: #2b1a42; border-radius: 22px 22px 0 0; border-top: 3px solid #ff6fa3;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  transform: translateY(100%); transition: transform 0.22s cubic-bezier(.2,.9,.3,1);
+}
+.sheet.open .sheet-backdrop { opacity: 1; }
+.sheet.open .sheet-panel { transform: none; }
+.sheet-head { display: flex; align-items: center; gap: 10px; font-size: 20px; margin-bottom: 10px; }
+.sheet-head .icon-btn { margin-left: auto; }
+#shopList { overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; }
+.up-card {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+  background: rgba(255,255,255,0.06); border-radius: 16px; border: 2px solid rgba(255,255,255,0.08);
+}
+.up-card.bought { animation: pop 0.35s ease-out; border-color: #ffe14d; }
+.up-card.locked { opacity: 0.45; }
+.up-icon { font-size: 30px; width: 44px; text-align: center; }
+.up-body { flex: 1; min-width: 0; }
+.up-title { font-weight: 900; font-size: 16px; }
+.up-lv { font-size: 12px; opacity: 0.7; font-weight: 700; margin-left: 4px; }
+.up-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); margin: 6px 0; overflow: hidden; }
+.up-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fa3, #ffd23f); }
+.up-fx { font-size: 13px; opacity: 0.9; }
+.up-fx b { color: #ffe14d; }
+.up-note { font-size: 12px; opacity: 0.6; margin-top: 2px; }
+.up-buy {
+  flex: none; min-width: 92px; height: 52px; border-radius: 14px; border: none;
+  background: radial-gradient(circle at 35% 30%, #fff6b8, #ffd23f 50%, #e09a00);
+  color: #3a1f00; font: 900 16px inherit; font-family: inherit;
+  box-shadow: 0 4px 0 #a86a00;
+}
+.up-buy:active { transform: translateY(3px); box-shadow: 0 1px 0 #a86a00; }
+.up-buy:disabled { background: #4a3a60; color: rgba(255,255,255,0.5); box-shadow: none; }
+.sheet-foot { text-align: center; margin-top: 12px; }
+#resetBtn { background: none; border: none; color: rgba(255,255,255,0.35); font-size: 12px; text-decoration: underline; font-family: inherit; }
+
+#toast {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 70px); transform: translateX(-50%);
+  z-index: 60; background: rgba(0,0,0,0.8); padding: 10px 16px; border-radius: 12px;
+  font-weight: 800; font-size: 15px; white-space: nowrap; pointer-events: none;
+}
 
 /* ---- 가로 화면 안내 (폰에서만) ---- */
 #rotate {

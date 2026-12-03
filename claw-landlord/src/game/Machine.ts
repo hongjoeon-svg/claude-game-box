@@ -5,7 +5,8 @@
 // =====================================================================
 import Matter from 'matter-js';
 import { CONFIG } from '../config';
-import { DollDef, pickDollDef } from '../data/dolls';
+import { DollDef, Grade, pickDollDef } from '../data/dolls';
+import { ClawStats, rollGrade } from './progress';
 
 const { Engine, Bodies, Body, Composite, Constraint, Query } = Matter;
 
@@ -15,12 +16,15 @@ const setAng = Body.setAngle as (b: Matter.Body, a: number, updateVelocity?: boo
 
 /** 충돌 분류 비트 */
 const CAT = { WALL: 0x1, DOLL: 0x2, CLAW: 0x4, HELD: 0x8 };
+const DOLL_MASK = CAT.WALL | CAT.DOLL | CAT.CLAW | CAT.HELD;
 
 const STEP = 1 / 60; // 물리 고정 스텝 (초)
+const REST_ANGLE = 0.12; // 대기 중 집게발 각도
 
 export interface Doll {
   uid: number;
   def: DollDef;
+  grade: Grade;
   body: Matter.Body;
   radius: number; // 대략적인 크기 (상자면 긴 쪽 절반)
   state: 'free' | 'held' | 'falling';
@@ -39,20 +43,20 @@ export type ClawState =
   | 'reset'; // 정리 후 대기로
 
 /** 놓치는 시점 */
-type DropPhase = 'liftStart' | 'top' | 'carry';
+export type DropPhase = 'liftStart' | 'top' | 'carry';
 
 /** 바깥(main)으로 보내는 이벤트 */
 export type MachineEvent =
   | { type: 'descend' }
   | { type: 'touch' }
   | { type: 'close' }
-  | { type: 'grab'; doll: Doll; quality: number; holdChance: number }
+  | { type: 'grab'; dolls: Doll[]; quality: number; holdChance: number }
   | { type: 'empty' } // 아무것도 못 잡음
   | { type: 'wobble'; doll: Doll; fake: boolean }
   | { type: 'saved'; doll: Doll } // 흔들렸지만 버텨냄
   | { type: 'slip'; doll: Doll; phase: DropPhase; x: number; y: number }
   | { type: 'topStop' }
-  | { type: 'release'; doll: Doll | null }
+  | { type: 'release'; dolls: Doll[] }
   | { type: 'collected'; doll: Doll; x: number; y: number; bonus: boolean }
   | { type: 'idle' };
 
@@ -62,6 +66,7 @@ export interface GrabInfo {
   holdChance: number;
   willHold: boolean;
   dropPhase: DropPhase | null;
+  count: number;
 }
 
 interface ProngState {
@@ -71,6 +76,21 @@ interface ProngState {
   tip: Matter.Body;
   blockedAt: number | null; // 인형에 닿아 멈춘 각도
   touched: Set<number>; // 오므리는 동안 닿은 인형 uid
+}
+
+/** 잡혀 있는 인형 하나의 상태 (운명은 잡는 순간 정해짐) */
+interface Held {
+  doll: Doll;
+  constraint: Matter.Constraint;
+  baseA: { x: number; y: number };
+  stiffness: number;
+  willHold: boolean;
+  dropPhase: DropPhase | null;
+  dropTimer: number; // 해당 단계에서 놓치기까지 남은 시간
+  fakePhase: DropPhase | null;
+  fakeTimer: number;
+  wobbleT: number; // 흔들림 진행 시간 (0 이면 안 흔들림)
+  wobbleFake: boolean;
 }
 
 export class Machine {
@@ -88,25 +108,20 @@ export class Machine {
   sway = 0; // 집게가 대차보다 얼마나 처져서 흔들리는지 (px)
   private swayV = 0;
   cableLen: number; // 레일에서 집게 몸통 중심까지 줄 길이
-  readonly head: Matter.Body;
-  readonly prongs: ProngState[];
-  private clawBodies: Matter.Body[];
+  head!: Matter.Body;
+  readonly prongs: ProngState[] = [];
+  private clawBodies: Matter.Body[] = [];
+
+  /** 업그레이드로 정해지는 능력치 */
+  private stats: ClawStats;
+  /** 지금 몸에 적용된 집게 크기 (크기 변경은 대기 중에만 반영) */
+  clawScale = 1;
 
   private stateTime = 0;
   private contactCable: number | null = null;
-  private held: Doll | null = null;
-  private holdConstraint: Matter.Constraint | null = null;
-  private holdBaseA = { x: 0, y: 0 };
-  private willHold = true;
-  private dropPhase: DropPhase | null = null;
-  private dropTimer = 0; // 해당 단계에서 놓치기까지 남은 시간
-  private fakeWobblePhase: DropPhase | null = null;
-  private fakeWobbleTimer = 0;
-  private wobbleT = 0; // 흔들림 진행 시간 (0 이면 안 흔들림)
-  private wobbleFake = false;
+  private held: Held[] = [];
   private uidSeq = 1;
   private refillTimer = 0;
-  private time = 0;
 
   lastGrab: GrabInfo | null = null;
 
@@ -115,13 +130,14 @@ export class Machine {
   readonly H = CONFIG.machine.height;
   readonly partitionX: number; // 배출구 칸막이 오른쪽 끝
   readonly homeX: number; // 집게 대기 위치 (배출구 위)
-  readonly minX: number;
-  readonly maxX: number;
+  minX = 0;
+  maxX = 0;
   readonly minCable: number;
 
-  constructor() {
+  constructor(stats: ClawStats) {
     const m = CONFIG.machine;
     const c = CONFIG.claw;
+    this.stats = stats;
     this.engine = Engine.create({
       gravity: { x: 0, y: CONFIG.physics.gravity },
       positionIterations: CONFIG.physics.positionIterations,
@@ -138,7 +154,7 @@ export class Machine {
     });
     this.partitionX = w + m.chuteWidth + 10;
     const floorTop = m.floorY;
-    const walls = [
+    Composite.add(this.world, [
       // 왼쪽·오른쪽 벽 (배출구 아래까지 길게)
       Bodies.rectangle(w / 2, this.H / 2, w, this.H + 200, wallOpts()),
       Bodies.rectangle(this.W - w / 2, this.H / 2, w, this.H + 200, wallOpts()),
@@ -147,55 +163,77 @@ export class Machine {
       // 바닥 (칸막이 오른쪽만 — 배출구 쪽은 뻥 뚫림)
       Bodies.rectangle((this.partitionX + this.W) / 2, floorTop + 30, this.W - this.partitionX, 60, wallOpts()),
       // 배출구 칸막이 (윗부분 둥글게)
-      Bodies.rectangle(
-        this.partitionX - 5,
-        floorTop - m.chuteWallHeight / 2 + 60,
-        10,
-        m.chuteWallHeight + 120,
-        { ...wallOpts(), chamfer: { radius: [5, 5, 0, 0] } },
-      ),
-    ];
-    Composite.add(this.world, walls);
+      Bodies.rectangle(this.partitionX - 5, floorTop - m.chuteWallHeight / 2 + 60, 10, m.chuteWallHeight + 120, {
+        ...wallOpts(),
+        chamfer: { radius: [5, 5, 0, 0] },
+      }),
+    ]);
 
     // ---- 집게 ----
     this.homeX = w + m.chuteWidth / 2 + 4;
-    const reach = c.pivotOffset + c.armLength * Math.sin(c.openAngle);
-    this.minX = Math.min(this.homeX, w + reach + 2);
-    this.maxX = this.W - w - reach - 2;
     this.trolleyX = this.homeX;
     this.minCable = c.headHeight / 2 + 26;
     this.cableLen = this.minCable;
-
-    const clawFilter = { category: CAT.CLAW, mask: CAT.DOLL };
-    this.head = Bodies.rectangle(this.trolleyX, this.headY, c.headWidth, c.headHeight, {
-      isStatic: true,
-      friction: 0.8,
-      chamfer: { radius: 6 },
-      collisionFilter: clawFilter,
-    });
-    const restAngle = 0.12;
-    this.prongs = ([-1, 1] as const).map((side) => ({
-      side,
-      angle: restAngle,
-      arm: Bodies.rectangle(0, 0, c.armThickness, c.armLength, {
-        isStatic: true,
-        friction: 0.9,
-        collisionFilter: clawFilter,
-      }),
-      tip: Bodies.rectangle(0, 0, c.armThickness, c.tipLength, {
-        isStatic: true,
-        friction: 0.9,
-        collisionFilter: clawFilter,
-      }),
-      blockedAt: null,
-      touched: new Set<number>(),
-    }));
-    this.clawBodies = [this.head, ...this.prongs.flatMap((p) => [p.arm, p.tip])];
-    Composite.add(this.world, this.clawBodies);
-    this.syncClawBodies(false);
+    this.buildClaw(stats.scale);
 
     // ---- 처음 인형 채우기 → 미리 굴려서 자리 잡게 ----
     this.fillInitial();
+  }
+
+  // -------------------------------------------------------------------
+  //  능력치 / 집게 크기
+  // -------------------------------------------------------------------
+  /** 업그레이드 후 호출. 크기는 집게가 대기 중일 때 반영됩니다 */
+  setStats(stats: ClawStats): void {
+    this.stats = stats;
+    if (this.state === 'idle' && Math.abs(stats.scale - this.clawScale) > 1e-6) this.buildClaw(stats.scale);
+  }
+
+  /** 크기 배율이 적용된 집게 치수 */
+  get dims() {
+    const c = CONFIG.claw;
+    const s = this.clawScale;
+    return {
+      headWidth: c.headWidth * (0.6 + 0.4 * s),
+      headHeight: c.headHeight,
+      pivotOffset: c.pivotOffset * s,
+      armLength: c.armLength * s,
+      tipLength: c.tipLength * s,
+      armThickness: c.armThickness * (0.8 + 0.2 * s),
+    };
+  }
+
+  /** 집게 몸통·집게발 물리 바디를 (다시) 만든다 */
+  private buildClaw(scale: number): void {
+    if (this.clawBodies.length) Composite.remove(this.world, this.clawBodies);
+    this.clawScale = scale;
+    const d = this.dims;
+    const c = CONFIG.claw;
+    const clawFilter = { category: CAT.CLAW, mask: CAT.DOLL };
+    const opts = (friction: number): Matter.IChamferableBodyDefinition => ({ isStatic: true, friction, collisionFilter: clawFilter });
+
+    this.head = Bodies.rectangle(this.headX, this.headY, d.headWidth, d.headHeight, { ...opts(0.8), chamfer: { radius: 6 } });
+    const old = this.prongs.splice(0);
+    for (const side of [-1, 1] as const) {
+      const prev = old.find((p) => p.side === side);
+      this.prongs.push({
+        side,
+        angle: prev?.angle ?? REST_ANGLE,
+        arm: Bodies.rectangle(0, 0, d.armThickness, d.armLength, opts(0.9)),
+        tip: Bodies.rectangle(0, 0, d.armThickness, d.tipLength, opts(0.9)),
+        blockedAt: null,
+        touched: new Set<number>(),
+      });
+    }
+    this.clawBodies = [this.head, ...this.prongs.flatMap((p) => [p.arm, p.tip])];
+    Composite.add(this.world, this.clawBodies);
+
+    const w = CONFIG.machine.wall;
+    const reach = d.pivotOffset + d.armLength * Math.sin(c.openAngle);
+    this.minX = Math.min(this.homeX, w + reach + 2);
+    this.maxX = this.W - w - reach - 2;
+    this.trolleyX = Math.max(this.minX, Math.min(this.maxX, this.trolleyX));
+    this.syncClawBodies(false);
   }
 
   // -------------------------------------------------------------------
@@ -209,40 +247,34 @@ export class Machine {
   }
 
   /** 집게발 하나의 축·팔꿈치·끝 좌표 (렌더러도 사용) */
-  prongGeometry(p: ProngState, headX = this.headX, headY = this.headY) {
+  prongGeometry(p: Pick<ProngState, 'side' | 'angle'>, headX = this.headX, headY = this.headY) {
     const c = CONFIG.claw;
-    const pivot = { x: headX + p.side * c.pivotOffset, y: headY + c.headHeight / 2 - 2 };
+    const d = this.dims;
+    const pivot = { x: headX + p.side * d.pivotOffset, y: headY + d.headHeight / 2 - 2 };
     const phiArm = p.side * p.angle; // +y 축에서 +x 쪽으로 기운 각도
     const elbow = {
-      x: pivot.x + Math.sin(phiArm) * c.armLength,
-      y: pivot.y + Math.cos(phiArm) * c.armLength,
+      x: pivot.x + Math.sin(phiArm) * d.armLength,
+      y: pivot.y + Math.cos(phiArm) * d.armLength,
     };
     const phiTip = p.side * (p.angle - c.tipAngle);
     const end = {
-      x: elbow.x + Math.sin(phiTip) * c.tipLength,
-      y: elbow.y + Math.cos(phiTip) * c.tipLength,
+      x: elbow.x + Math.sin(phiTip) * d.tipLength,
+      y: elbow.y + Math.cos(phiTip) * d.tipLength,
     };
     return { pivot, elbow, end, phiArm, phiTip };
   }
 
   /** 계산한 집게 위치를 물리 바디에 반영 (updateVelocity=true 면 인형을 밀어냄) */
   private syncClawBodies(updateVelocity = true): void {
-    const c = CONFIG.claw;
+    const d = this.dims;
     setPos(this.head, { x: this.headX, y: this.headY }, updateVelocity);
     for (const p of this.prongs) {
       const g = this.prongGeometry(p);
-      setPos(
-        p.arm,
-        { x: (g.pivot.x + g.elbow.x) / 2, y: (g.pivot.y + g.elbow.y) / 2 },
-        updateVelocity,
-      );
+      setPos(p.arm, { x: (g.pivot.x + g.elbow.x) / 2, y: (g.pivot.y + g.elbow.y) / 2 }, updateVelocity);
       setAng(p.arm, -g.phiArm, updateVelocity);
       setPos(
         p.tip,
-        {
-          x: g.elbow.x + (Math.sin(g.phiTip) * c.tipLength) / 2,
-          y: g.elbow.y + (Math.cos(g.phiTip) * c.tipLength) / 2,
-        },
+        { x: g.elbow.x + (Math.sin(g.phiTip) * d.tipLength) / 2, y: g.elbow.y + (Math.cos(g.phiTip) * d.tipLength) / 2 },
         updateVelocity,
       );
       setAng(p.tip, -g.phiTip, updateVelocity);
@@ -251,9 +283,8 @@ export class Machine {
 
   /** 집게를 벌렸을 때 가장 낮은 점의 y (바닥 뚫기 방지용) */
   private lowestClawY(angle: number): number {
-    const fake: ProngState = { ...this.prongs[1], angle };
-    const g = this.prongGeometry(fake);
-    return Math.max(g.elbow.y, g.end.y, this.headY + CONFIG.claw.headHeight / 2);
+    const g = this.prongGeometry({ side: 1, angle });
+    return Math.max(g.elbow.y, g.end.y, this.headY + this.dims.headHeight / 2);
   }
 
   // -------------------------------------------------------------------
@@ -267,7 +298,7 @@ export class Machine {
       restitution: P.dollRestitution,
       density: P.dollDensity,
       frictionAir: P.dollAirFriction,
-      collisionFilter: { category: CAT.DOLL, mask: CAT.WALL | CAT.DOLL | CAT.CLAW | CAT.HELD },
+      collisionFilter: { category: CAT.DOLL, mask: DOLL_MASK },
     };
     let body: Matter.Body;
     let radius: number;
@@ -281,7 +312,15 @@ export class Machine {
       radius = Math.max(hw, hh);
     }
     Body.setAngle(body, (Math.random() - 0.5) * 0.8);
-    const doll: Doll = { uid: this.uidSeq++, def, body, radius, state: 'free', releasedByClaw: false };
+    const doll: Doll = {
+      uid: this.uidSeq++,
+      def,
+      grade: rollGrade(this.stats),
+      body,
+      radius,
+      state: 'free',
+      releasedByClaw: false,
+    };
     Composite.add(this.world, body);
     this.dolls.push(doll);
     return doll;
@@ -338,13 +377,12 @@ export class Machine {
   // -------------------------------------------------------------------
   step(): void {
     const dt = STEP;
-    this.time += dt;
     this.stateTime += dt;
     const c = CONFIG.claw;
 
     // ---- 안전장치: 어떤 이유로든 한 상태에 너무 오래 머물면 정리하고 복귀 ----
     if (this.state !== 'idle' && this.stateTime > 12) {
-      this.releaseHeld(false);
+      this.releaseAll();
       for (const p of this.prongs) p.blockedAt = null;
       this.cableLen = this.minCable;
       this.trolleyX = this.homeX;
@@ -358,7 +396,7 @@ export class Machine {
     switch (this.state) {
       case 'idle':
         targetV = this.moveInput * c.moveMaxSpeed;
-        this.approachAngle(0.12, c.openTime);
+        this.approachAngle(REST_ANGLE, c.openTime);
         break;
 
       case 'descend': {
@@ -396,28 +434,27 @@ export class Machine {
 
       case 'lift':
         this.cableLen -= c.liftSpeed * Math.min(1, 0.35 + this.stateTime * 2.5) * dt; // 살짝 가속하며 출발
-        if (!this.held && !this.anyProngBlocked()) this.approachAngle(c.closedAngle + 0.1, c.closeTime);
-        this.tickDrop('liftStart', dt);
+        if (!this.held.length && !this.anyProngBlocked()) this.approachAngle(c.closedAngle + 0.1, c.closeTime);
+        this.tickDrops('liftStart', dt);
         if (this.cableLen <= this.minCable) {
           this.cableLen = this.minCable;
           this.setState('top');
           this.onEvent({ type: 'topStop' });
           // 놓치기로 정해졌는데 아직 안 떨어졌다면 꼭대기에서 떨어뜨림
-          if (this.held && !this.willHold && this.dropPhase === 'liftStart') {
-            this.dropPhase = 'top';
-            this.dropTimer = CONFIG.grip.wobbleTime * 0.6;
+          for (const h of this.held) {
+            if (!h.willHold && h.dropPhase === 'liftStart') {
+              h.dropPhase = 'top';
+              h.dropTimer = CONFIG.grip.wobbleTime * 0.6;
+            }
           }
         }
         break;
 
       case 'top': {
-        this.tickDrop('top', dt);
-        const wait = this.held && (this.dropPhase === 'top' || this.fakeWobblePhase === 'top')
-          ? Math.max(c.topPause, CONFIG.grip.wobbleTime + 0.15)
-          : c.topPause;
-        if (this.stateTime >= wait) {
-          this.setState('carry');
-        }
+        this.tickDrops('top', dt);
+        const tense = this.held.some((h) => h.dropPhase === 'top' || h.fakePhase === 'top');
+        const wait = tense ? Math.max(c.topPause, CONFIG.grip.wobbleTime + 0.15) : c.topPause;
+        if (this.stateTime >= wait) this.setState('carry');
         break;
       }
 
@@ -427,16 +464,16 @@ export class Machine {
         // 남은 거리에 맞춰 부드럽게 감속
         const brake = Math.sqrt(2 * c.moveDecel * Math.abs(dx));
         targetV = Math.sign(dx) * Math.min(c.carrySpeed, brake);
-        this.tickDrop('carry', dt);
+        this.tickDrops('carry', dt);
         if (Math.abs(dx) < 1.5) {
           this.trolleyX = this.homeX;
           this.trolleyV = 0;
           this.setState('release');
           for (const p of this.prongs) p.blockedAt = null;
-          const d = this.held;
-          if (d) d.releasedByClaw = true;
-          this.releaseHeld(false);
-          this.onEvent({ type: 'release', doll: d });
+          const dolls = this.held.map((h) => h.doll);
+          for (const d of dolls) d.releasedByClaw = true;
+          this.releaseAll();
+          this.onEvent({ type: 'release', dolls });
         }
         break;
       }
@@ -447,9 +484,11 @@ export class Machine {
         break;
 
       case 'reset':
-        this.approachAngle(0.12, c.openTime * 2);
+        this.approachAngle(REST_ANGLE, c.openTime * 2);
         if (this.stateTime > 0.3) {
           this.setState('idle');
+          // 그사이 산 크기 업그레이드 반영
+          if (Math.abs(this.stats.scale - this.clawScale) > 1e-6) this.buildClaw(this.stats.scale);
           this.onEvent({ type: 'idle' });
         }
         break;
@@ -457,9 +496,9 @@ export class Machine {
 
     // ---- 대차 이동 (가감속) + 집게 흔들림 ----
     const prevV = this.trolleyV;
-    const accel = Math.abs(targetV) > Math.abs(this.trolleyV) && Math.sign(targetV) === Math.sign(this.trolleyV || targetV)
-      ? c.moveAccel
-      : c.moveDecel;
+    const speedingUp =
+      Math.abs(targetV) > Math.abs(this.trolleyV) && Math.sign(targetV) === Math.sign(this.trolleyV || targetV);
+    const accel = speedingUp ? c.moveAccel : c.moveDecel;
     const dv = targetV - this.trolleyV;
     this.trolleyV += Math.sign(dv) * Math.min(Math.abs(dv), accel * dt);
     this.trolleyV = Math.max(-maxSpeed, Math.min(maxSpeed, this.trolleyV));
@@ -481,7 +520,7 @@ export class Machine {
     }
 
     // ---- 흔들림(놓치기 직전 버티기) 연출 ----
-    this.updateWobble(dt);
+    for (const h of this.held) this.updateWobble(h, dt);
 
     // ---- 물리 반영 ----
     this.syncClawBodies(true);
@@ -549,7 +588,7 @@ export class Machine {
   //  잡기 판정 — 어디를 어떻게 잡았는지로 "잡힌 정도(quality)"를 계산
   // -------------------------------------------------------------------
   private evaluateGrab(): void {
-    const c = CONFIG.claw;
+    const dm = this.dims;
     const g = CONFIG.grip;
     const [L, R] = this.prongs;
     const gl = this.prongGeometry(L);
@@ -557,10 +596,9 @@ export class Machine {
     const tipY = (gl.end.y + gr.end.y) / 2;
     const innerL = Math.min(gl.end.x, gl.elbow.x);
     const innerR = Math.max(gr.end.x, gr.elbow.x);
-    const headBottom = this.headY + c.headHeight / 2;
+    const headBottom = this.headY + dm.headHeight / 2;
 
-    let best: Doll | null = null;
-    let bestQ = 0;
+    const candidates: { doll: Doll; q: number }[] = [];
     for (const d of this.dolls) {
       if (d.state !== 'free') continue;
       const { x, y } = d.body.position;
@@ -574,45 +612,59 @@ export class Machine {
       else if ((touchL || touchR) && Math.abs(x - this.headX) < r * 1.1) base = 0.42; // 한쪽으로 겨우 걸침
       if (base === 0) continue;
 
-      const span = c.pivotOffset + c.armLength * 0.55 + r * 0.3;
+      const span = dm.pivotOffset + dm.armLength * 0.55 + r * 0.3;
       const centered = 1 - Math.min(1, Math.abs(x - this.headX) / span);
       // 인형의 가장 넓은 부분 아래로 갈고리가 들어가야 잘 잡힘
       let depth = 1;
       if (y > tipY) depth = Math.max(0, 1 - (y - tipY) / (r * 0.9));
       // 집게보다 너무 큰 인형은 감싸기 어려움
-      const sizeFit = Math.min(1, (c.pivotOffset + c.armLength * 0.7) / r);
+      const sizeFit = Math.min(1, (dm.pivotOffset + dm.armLength * 0.7) / r);
       const q = base * (0.3 + 0.7 * centered) * (0.25 + 0.75 * depth) * sizeFit;
-      if (q > bestQ) {
-        bestQ = q;
-        best = d;
-      }
+      if (q > 0.08) candidates.push({ doll: d, q });
     }
+    candidates.sort((a, b) => b.q - a.q);
 
-    if (!best || bestQ < 0.08) {
-      this.lastGrab = { quality: bestQ, holdChance: 0, willHold: false, dropPhase: null };
+    if (!candidates.length) {
+      this.lastGrab = { quality: 0, holdChance: 0, willHold: false, dropPhase: null, count: 0 };
       this.onEvent({ type: 'empty' });
       return;
     }
 
-    // ---- 버틸 확률 계산 → 결과(운명)를 미리 정해 두고 연출로 보여 줌 ----
-    const w = g.qualityWeight;
-    const holdChance = Math.max(g.minHold, Math.min(g.maxHold, g.strength * (1 - w + w * bestQ) + bestQ * 0.25));
-    this.willHold = Math.random() < holdChance;
-    this.dropPhase = null;
-    this.fakeWobblePhase = null;
-    if (!this.willHold) {
-      this.dropPhase = weightedPick(g.dropWhen);
-      // 배출구 바로 옆에서 잡았으면 "옮기다 놓침"은 의미가 없으니 꼭대기에서 놓치게
-      if (this.dropPhase === 'carry' && Math.abs(this.homeX - this.trolleyX) < 70) this.dropPhase = 'top';
-      this.dropTimer = this.initialDropTimer(this.dropPhase);
-    } else if (bestQ < g.fakeWobbleBelowQuality && Math.random() < g.fakeWobbleChance) {
-      // 성공할 거지만 아슬아슬하게 흔들어서 긴장감 주기
-      this.fakeWobblePhase = weightedPick(g.dropWhen);
-      this.fakeWobbleTimer = this.initialDropTimer(this.fakeWobblePhase);
+    // 집게 크기 업그레이드가 높으면 두 번째 인형도 같이 (단, 꽤 잘 잡혔을 때만)
+    const picked = [candidates[0]];
+    for (const cand of candidates.slice(1)) {
+      if (picked.length >= this.stats.maxGrab) break;
+      if (cand.q >= 0.35) picked.push(cand);
     }
-    this.lastGrab = { quality: bestQ, holdChance, willHold: this.willHold, dropPhase: this.dropPhase };
-    this.attach(best);
-    this.onEvent({ type: 'grab', doll: best, quality: bestQ, holdChance });
+
+    const w = g.qualityWeight;
+    const grabbed: Doll[] = [];
+    let first: Held | null = null;
+    for (const { doll, q } of picked) {
+      // ---- 버틸 확률 계산 → 결과(운명)를 미리 정해 두고 연출로 보여 줌 ----
+      let chance = this.stats.strength * (1 - w + w * q) + q * 0.25;
+      chance *= CONFIG.grades[doll.grade].grip;
+      if (picked.length > 1) chance *= 0.88; // 두 개는 아무래도 불안
+      chance = Math.max(g.minHold, Math.min(g.maxHold, chance));
+      const h = this.attach(doll);
+      h.willHold = Math.random() < chance;
+      if (!h.willHold) {
+        h.dropPhase = weightedPick(g.dropWhen);
+        // 배출구 바로 옆에서 잡았으면 "옮기다 놓침"은 의미가 없으니 꼭대기에서 놓치게
+        if (h.dropPhase === 'carry' && Math.abs(this.homeX - this.trolleyX) < 70) h.dropPhase = 'top';
+        h.dropTimer = this.initialDropTimer(h.dropPhase);
+      } else if (q < g.fakeWobbleBelowQuality && Math.random() < g.fakeWobbleChance) {
+        // 성공할 거지만 아슬아슬하게 흔들어서 긴장감 주기
+        h.fakePhase = weightedPick(g.dropWhen);
+        h.fakeTimer = this.initialDropTimer(h.fakePhase);
+      }
+      if (!first) {
+        first = h;
+        this.lastGrab = { quality: q, holdChance: chance, willHold: h.willHold, dropPhase: h.dropPhase, count: picked.length };
+      }
+      grabbed.push(doll);
+    }
+    this.onEvent({ type: 'grab', dolls: grabbed, quality: picked[0].q, holdChance: this.lastGrab?.holdChance ?? 0 });
   }
 
   /** 각 단계에 들어선 뒤 몇 초 후에 놓칠지 */
@@ -631,7 +683,7 @@ export class Machine {
   }
 
   /** 잡은 인형을 스프링으로 집게에 매단다 */
-  private attach(d: Doll): void {
+  private attach(d: Doll): Held {
     const g = CONFIG.grip;
     const pos = d.body.position;
     const r = d.radius;
@@ -639,30 +691,43 @@ export class Machine {
     const gx = Math.max(pos.x - r * 0.65, Math.min(pos.x + r * 0.65, this.headX));
     const gy = pos.y - r * 0.35;
     const pointA = { x: gx - this.headX, y: gy - this.headY };
-    this.holdBaseA = { ...pointA };
-    this.holdConstraint = Constraint.create({
+    const stiffness = g.holdStiffness;
+    const constraint = Constraint.create({
       bodyA: this.head,
       pointA,
       bodyB: d.body,
       pointB: { x: gx - pos.x, y: gy - pos.y },
       length: 0,
-      stiffness: g.holdStiffness,
+      stiffness,
       damping: 0.06,
     });
-    Composite.add(this.world, this.holdConstraint);
+    Composite.add(this.world, constraint);
     d.state = 'held';
     d.body.collisionFilter = { ...d.body.collisionFilter, category: CAT.HELD, mask: CAT.WALL | CAT.DOLL };
     d.body.frictionAir = g.heldAirFriction;
-    this.held = d;
+    const h: Held = {
+      doll: d,
+      constraint,
+      baseA: { ...pointA },
+      stiffness,
+      willHold: true,
+      dropPhase: null,
+      dropTimer: 0,
+      fakePhase: null,
+      fakeTimer: 0,
+      wobbleT: 0,
+      wobbleFake: false,
+    };
+    this.held.push(h);
+    return h;
   }
 
-  /** 잡은 인형을 놓음 (slip=true 면 미끄러져 놓침) */
-  private releaseHeld(slip: boolean): void {
-    const d = this.held;
-    if (this.holdConstraint) Composite.remove(this.world, this.holdConstraint);
-    this.holdConstraint = null;
-    this.wobbleT = 0;
-    if (!d) return;
+  /** 잡은 인형 하나를 놓음 (slip=true 면 미끄러져 놓침) */
+  private releaseOne(h: Held, slip: boolean): void {
+    Composite.remove(this.world, h.constraint);
+    const i = this.held.indexOf(h);
+    if (i >= 0) this.held.splice(i, 1);
+    const d = h.doll;
     d.state = 'falling';
     d.body.frictionAir = CONFIG.physics.dollAirFriction;
     if (slip) {
@@ -672,66 +737,70 @@ export class Machine {
         y: d.body.velocity.y + 0.6,
       });
       Body.setAngularVelocity(d.body, (Math.random() - 0.5) * 0.12);
-      // 집게발이 헐렁하게 벌어짐
-      for (const p of this.prongs) {
-        p.blockedAt = null;
-        p.angle = Math.min(CONFIG.claw.openAngle, p.angle + 0.22);
+      // 다 놓쳤으면 집게발이 헐렁하게 벌어짐
+      if (!this.held.length) {
+        for (const p of this.prongs) {
+          p.blockedAt = null;
+          p.angle = Math.min(CONFIG.claw.openAngle, p.angle + 0.22);
+        }
       }
     }
-    this.held = null;
+  }
+
+  private releaseAll(): void {
+    for (const h of [...this.held]) this.releaseOne(h, false);
   }
 
   /** 정해진 단계에서 타이머가 다 되면 흔들다가 놓침 */
-  private tickDrop(phase: DropPhase, dt: number): void {
-    const d = this.held;
-    if (!d) return;
+  private tickDrops(phase: DropPhase, dt: number): void {
     const wt = CONFIG.grip.wobbleTime;
-    if (!this.willHold && this.dropPhase === phase) {
-      this.dropTimer -= dt;
-      if (this.dropTimer <= wt && this.wobbleT === 0) this.startWobble(false);
-      if (this.dropTimer <= 0) {
-        const { x, y } = d.body.position;
-        this.releaseHeld(true);
-        this.dropPhase = null;
-        this.onEvent({ type: 'slip', doll: d, phase, x, y });
-      }
-    } else if (this.fakeWobblePhase === phase) {
-      this.fakeWobbleTimer -= dt;
-      if (this.fakeWobbleTimer <= wt && this.wobbleT === 0) this.startWobble(true);
-      if (this.fakeWobbleTimer <= 0) {
-        this.fakeWobblePhase = null;
-        this.wobbleT = 0;
-        if (this.holdConstraint) {
-          this.holdConstraint.pointA = { ...this.holdBaseA };
-          this.holdConstraint.stiffness = CONFIG.grip.holdStiffness;
+    for (const h of [...this.held]) {
+      const d = h.doll;
+      if (!h.willHold && h.dropPhase === phase) {
+        h.dropTimer -= dt;
+        if (h.dropTimer <= wt && h.wobbleT === 0) this.startWobble(h, false);
+        if (h.dropTimer <= 0) {
+          const { x, y } = d.body.position;
+          this.releaseOne(h, true);
+          this.onEvent({ type: 'slip', doll: d, phase, x, y });
         }
-        this.onEvent({ type: 'saved', doll: d });
+      } else if (h.fakePhase === phase) {
+        h.fakeTimer -= dt;
+        if (h.fakeTimer <= wt && h.wobbleT === 0) this.startWobble(h, true);
+        if (h.fakeTimer <= 0) {
+          h.fakePhase = null;
+          h.wobbleT = 0;
+          h.constraint.pointA = { ...h.baseA };
+          h.constraint.stiffness = h.stiffness;
+          this.onEvent({ type: 'saved', doll: d });
+        }
       }
     }
   }
 
-  private startWobble(fake: boolean): void {
-    if (!this.held) return;
-    this.wobbleT = 0.0001;
-    this.wobbleFake = fake;
-    this.onEvent({ type: 'wobble', doll: this.held, fake });
+  private startWobble(h: Held, fake: boolean): void {
+    h.wobbleT = 0.0001;
+    h.wobbleFake = fake;
+    this.onEvent({ type: 'wobble', doll: h.doll, fake });
   }
 
-  private updateWobble(dt: number): void {
-    if (this.wobbleT <= 0 || !this.holdConstraint) return;
-    this.wobbleT += dt;
-    const k = Math.min(1, this.wobbleT / CONFIG.grip.wobbleTime);
+  private updateWobble(h: Held, dt: number): void {
+    if (h.wobbleT <= 0) return;
+    h.wobbleT += dt;
+    const k = Math.min(1, h.wobbleT / CONFIG.grip.wobbleTime);
     // 잡은 지점이 좌우로 덜덜 + 점점 아래로 미끄러짐
-    this.holdConstraint.pointA = {
-      x: this.holdBaseA.x + Math.sin(this.wobbleT * 40) * (2 + 3 * k),
-      y: this.holdBaseA.y + k * (this.wobbleFake ? 4 : 7),
+    h.constraint.pointA = {
+      x: h.baseA.x + Math.sin(h.wobbleT * 40) * (2 + 3 * k),
+      y: h.baseA.y + k * (h.wobbleFake ? 4 : 7),
     };
-    this.holdConstraint.stiffness = CONFIG.grip.holdStiffness * (1 - 0.45 * k);
+    h.constraint.stiffness = h.stiffness * (1 - 0.45 * k);
   }
 
   /** 집게발 시각적 떨림 (렌더러용) */
   get wobbleAmount(): number {
-    return this.wobbleT > 0 ? Math.min(1, this.wobbleT / CONFIG.grip.wobbleTime) : 0;
+    let k = 0;
+    for (const h of this.held) if (h.wobbleT > 0) k = Math.max(k, Math.min(1, h.wobbleT / CONFIG.grip.wobbleTime));
+    return k;
   }
 
   // -------------------------------------------------------------------
@@ -744,18 +813,19 @@ export class Machine {
       // 떨어지던 인형이 집게에서 완전히 빠져나오면 다시 집게와 충돌하게
       if (d.state === 'falling' && Query.collides(d.body, this.clawBodies).length === 0) {
         d.state = 'free';
-        d.body.collisionFilter = { ...d.body.collisionFilter, category: CAT.DOLL, mask: CAT.WALL | CAT.DOLL | CAT.CLAW | CAT.HELD };
+        d.body.collisionFilter = { ...d.body.collisionFilter, category: CAT.DOLL, mask: DOLL_MASK };
       }
+      const h = this.held.find((hh) => hh.doll === d);
       if (y > m.floorY + 50) {
         // 배출구로 빠짐 → 획득!
-        if (d === this.held) this.releaseHeld(false);
+        if (h) this.releaseOne(h, false);
         this.removeDoll(d);
         if (x < this.partitionX) {
           this.onEvent({ type: 'collected', doll: d, x, y: m.floorY, bonus: !d.releasedByClaw });
         }
       } else if (x < -40 || x > this.W + 40 || y < -80) {
         // 혹시 벽을 뚫고 나간 인형 정리
-        if (d === this.held) this.releaseHeld(false);
+        if (h) this.releaseOne(h, false);
         this.removeDoll(d);
       }
     }

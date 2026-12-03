@@ -1,6 +1,7 @@
 // =====================================================================
 //  뽑기방 건물주 — 진입점
 //  1단계: 기계 1대 / 집게 조작 → 물리로 집기 → 배출구 → 코인
+//  2단계: 업그레이드 상점, 인형 등급, 저장/불러오기, 광고 부스트 자리
 // =====================================================================
 import './style.css';
 import { CONFIG } from './config';
@@ -13,12 +14,13 @@ import { haptic } from './platform/haptics';
 import { Controls } from './ui/Controls';
 import { Hud } from './ui/Hud';
 import { mountDebugPanel } from './ui/DebugPanel';
+import { Shop } from './ui/Shop';
+import { clawStatsFor, upgradeCost, UpgradeId } from './game/progress';
+import { loadGame, saveGame, resetGame, recordCatch } from './game/save';
+import { adsEnabled, showRewardedAd } from './platform/ads';
 
-// ---- 게임 진행 상태 (2단계에서 저장/불러오기 붙일 자리) ----
-const game = {
-  coins: 0,
-  caught: 0,
-};
+// ---- 게임 진행 상태 (자동 저장됨) ----
+const game = loadGame();
 
 // ---- 가벼운 한국어 멘트 ----
 const LINES = {
@@ -30,6 +32,9 @@ const LINES = {
   win: ['득템!', '뽑았다!', '나이스 캐치!'],
   narrowWin: ['겨우 뽑았다!!', '아슬아슬 성공!', '기적의 집게!'],
   bonus: ['덤이다! 굴러 들어옴', '럭키! 떨어진 김에 쏙'],
+  rare: ['✨희귀 득템!✨', '✨반짝반짝 희귀!✨'],
+  legend: ['👑전설 강림!👑', '👑이게 뽑히네?!👑'],
+  double: ['두 마리 동시!!', '원 플러스 원!'],
 };
 const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -37,21 +42,118 @@ const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
 preloadSprites();
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
-const machine = new Machine();
+const machine = new Machine(clawStatsFor(game.upgrades));
 const renderer = new MachineRenderer();
 const fx = new Effects();
 const controls = new Controls();
 const hud = new Hud();
+const shop = new Shop();
 hud.setCoins(game.coins, false);
+hud.setCaught(game.caught);
+shop.update(game.coins, game.upgrades);
+
+// ---- 토스트 메시지 (상단에 잠깐) ----
+const toastEl = document.getElementById('toast')!;
+let toastTimer = 0;
+function toast(msg: string, sec = 1.6): void {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), sec * 1000);
+}
+
+// ---- 저장 ----
+let resetting = false;
+function save(): void {
+  if (!resetting) saveGame(game);
+}
+setInterval(save, CONFIG.save.autosaveSeconds * 1000);
+window.addEventListener('pagehide', save);
+
+/** 코인 변경은 전부 여기로 → HUD·상점 갱신 */
+function addCoins(n: number): void {
+  game.coins += n;
+  if (n > 0) game.totalEarned += n;
+  hud.setCoins(game.coins);
+  shop.update(game.coins, game.upgrades);
+}
+
+// ---- 상점 ----
+shop.onBuy = (id: UpgradeId) => {
+  const cost = upgradeCost(id, game.upgrades[id]);
+  if (cost === null || game.coins < cost) return false;
+  game.upgrades[id] += 1;
+  addCoins(-cost);
+  machine.setStats(clawStatsFor(game.upgrades));
+  sfx.buy();
+  haptic('medium');
+  if (id === 'clawSize' && !machine.isIdle) toast('집게 크기는 이번 판이 끝나면 바뀌어요');
+  if (id === 'clawSize' && game.upgrades.clawSize === CONFIG.upgrades.clawSize.doubleGrabLevel) {
+    toast('🦀 이제 두 마리 동시 잡기가 가능해요!', 2.4);
+  }
+  save();
+  return true;
+};
+shop.onOpenChange = (open) => {
+  sfx.button();
+  controls.setEnabled(!open && machine.isIdle);
+};
+shop.onReset = () => {
+  // 저장이 다시 덮어쓰지 않도록 저장을 막고 새로고침
+  resetting = true;
+  resetGame();
+  location.reload();
+};
+
+// ---- 광고 부스트 (광고 끄면 버튼 숨김) ----
+const boostBtn = document.getElementById('boostBtn') as HTMLButtonElement;
+boostBtn.hidden = !adsEnabled();
+const boostActive = () => Date.now() < game.boostUntil;
+boostBtn.addEventListener('click', async () => {
+  if (boostActive()) return;
+  sfx.unlock();
+  boostBtn.disabled = true;
+  const ok = await showRewardedAd('coin_boost');
+  boostBtn.disabled = false;
+  if (!ok) return;
+  game.boostUntil = Date.now() + CONFIG.ads.boostSeconds * 1000;
+  sfx.boost();
+  toast(`🔥 ${CONFIG.ads.boostSeconds / 60}분 동안 코인 ${CONFIG.ads.boostMultiplier}배!`);
+  save();
+  updateBoostUi();
+});
+let lastBoostLabel = '';
+function updateBoostUi(): void {
+  const active = boostActive();
+  hud.setBoost(active);
+  let label: string;
+  if (active) {
+    const left = Math.ceil((game.boostUntil - Date.now()) / 1000);
+    label = `🔥 ${CONFIG.ads.boostMultiplier}배 중 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  } else {
+    label = `📺 광고 보고 코인 ${CONFIG.ads.boostMultiplier}배`;
+  }
+  if (label !== lastBoostLabel) {
+    boostBtn.textContent = label;
+    boostBtn.classList.toggle('active', active);
+    lastBoostLabel = label;
+  }
+}
+updateBoostUi();
 
 const debug = new URLSearchParams(location.search).has('debug');
 if (debug) {
-  mountDebugPanel((on) => (renderer.debug = on));
-  (window as unknown as { __game: unknown }).__game = { machine, game, controls, CONFIG };
+  mountDebugPanel(
+    (on) => (renderer.debug = on),
+    () => machine.setStats(clawStatsFor(game.upgrades)), // 슬라이더 값 즉시 반영
+    () => addCoins(1000),
+  );
+  (window as unknown as { __game: unknown }).__game = { machine, game, controls, CONFIG, shop, addCoins };
 }
 
 controls.onFirstTouch = () => sfx.unlock();
 controls.onDrop = () => {
+  if (shop.isOpen) return;
   if (machine.drop()) {
     haptic('light');
     controls.setEnabled(false);
@@ -78,7 +180,8 @@ machine.onEvent = (e: MachineEvent) => {
       haptic('medium');
       break;
     case 'grab':
-      fx.stars(e.doll.body.position.x, e.doll.body.position.y - e.doll.radius, 4);
+      for (const d of e.dolls) fx.stars(d.body.position.x, d.body.position.y - d.radius, 4);
+      if (e.dolls.length > 1) fx.floatText(machine.headX, machine.headY + 90, pick(LINES.double), '#ffe14d', 20);
       break;
     case 'empty':
       fx.floatText(machine.headX, machine.headY + 40, pick(LINES.empty), '#cfd6ff', 18);
@@ -114,24 +217,35 @@ machine.onEvent = (e: MachineEvent) => {
     case 'release':
       break;
     case 'collected': {
-      const value = e.doll.def.value;
-      game.coins += value;
+      const grade = CONFIG.grades[e.doll.grade];
+      const boost = boostActive() ? CONFIG.ads.boostMultiplier : 1;
+      const value = Math.round(e.doll.def.value * grade.valueMul * boost);
+      addCoins(value);
       game.caught += 1;
-      hud.setCoins(game.coins);
+      recordCatch(game, e.doll.def.id, e.doll.grade);
       hud.setCaught(game.caught);
-      const title = e.bonus ? pick(LINES.bonus) : hadWobble ? pick(LINES.narrowWin) : pick(LINES.win);
-      fx.showBanner(title, `${e.doll.def.name} · "${pick(e.doll.def.quips)}"`, '#ffe14d', 1.8);
-      fx.floatText(e.x + 20, e.y - 40, `+${value}`, '#ffe14d', 26);
-      fx.coins(e.x, e.y - 10, 12);
-      fx.confetti(machine.W / 2, 150, 36);
-      fx.shake(CONFIG.fx.shakeOnWin);
+
+      const isRare = e.doll.grade === 'rare';
+      const isLegend = e.doll.grade === 'legend';
+      let title = e.bonus ? pick(LINES.bonus) : hadWobble ? pick(LINES.narrowWin) : pick(LINES.win);
+      if (isRare) title = pick(LINES.rare);
+      if (isLegend) title = pick(LINES.legend);
+      const gradeTag = e.doll.grade === 'common' ? '' : `[${grade.label}] `;
+      fx.showBanner(title, `${gradeTag}${e.doll.def.name} · "${pick(e.doll.def.quips)}"`, isLegend ? '#ffd23f' : isRare ? '#9fe3ff' : '#ffe14d', isLegend ? 2.6 : 1.8);
+      fx.floatText(e.x + 20, e.y - 40, `+${value}`, '#ffe14d', isLegend ? 34 : isRare ? 30 : 26);
+      fx.coins(e.x, e.y - 10, isLegend ? 40 : isRare ? 22 : 12);
+      fx.confetti(machine.W / 2, 150, isLegend ? 90 : isRare ? 55 : 36);
+      fx.shake(CONFIG.fx.shakeOnWin * (isLegend ? 1.8 : 1));
       sfx.win();
+      if (isRare) sfx.rareWin();
+      if (isLegend) sfx.legendWin();
       setTimeout(() => sfx.coin(), 380);
-      haptic('success');
+      haptic(isLegend ? 'heavy' : 'success');
+      save();
       break;
     }
     case 'idle':
-      controls.setEnabled(true);
+      controls.setEnabled(!shop.isOpen);
       break;
   }
 };
@@ -177,6 +291,7 @@ function frame(now: number): void {
 
   fx.update(dt);
   hud.update(dt);
+  updateBoostUi();
 
   // 그리기: 캐비닛이 화면에 꽉 차게 (비율 유지)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -191,7 +306,10 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 
-// 앱이 백그라운드로 가면 소리 끄기 (3단계에서 오프라인 수익 계산도 여기에)
+// 앱이 백그라운드로 가면 소리 끄고 저장 (3단계에서 오프라인 수익 계산도 여기에)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) sfx.motor(0);
+  if (document.hidden) {
+    sfx.motor(0);
+    save();
+  }
 });
