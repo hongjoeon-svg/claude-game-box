@@ -13,6 +13,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     generateCardTextures(this);
-    this.scene.start('Debug');
+    // 주소 끝에 ?debug 를 붙이면 1단계 점수 확인 화면
+    this.scene.start(new URLSearchParams(location.search).has('debug') ? 'Debug' : 'Game');
   }
 }

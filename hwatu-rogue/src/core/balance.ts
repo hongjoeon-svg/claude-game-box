@@ -26,3 +26,16 @@ export const YAKU_LEVEL_BONUS: Record<YakuId, { chips: number; mult: number }> =
 
 /** 특수 패·국진 배정을 전부 시도할 최대 경우의 수. 넘으면 하나씩 좋은 쪽을 고르는 방식으로 전환 */
 export const MAX_ASSIGNMENT_COMBOS = 4096;
+
+/**
+ * 판별 목표 점수 (1판부터). 2단계에서는 클리어하면 다음 값으로 올라감.
+ * 기준: 간단한 전략 시뮬레이션(npm run sim)에서 한 판 점수 중앙값 ≈ 100
+ */
+export const ROUND_TARGETS = [100, 140, 200, 260, 340, 450, 600, 800];
+
+export function targetForRound(roundIndex: number): number {
+  const last = ROUND_TARGETS[ROUND_TARGETS.length - 1];
+  return roundIndex < ROUND_TARGETS.length
+    ? ROUND_TARGETS[roundIndex]
+    : Math.round(last * Math.pow(1.35, roundIndex - ROUND_TARGETS.length + 1));
+}
