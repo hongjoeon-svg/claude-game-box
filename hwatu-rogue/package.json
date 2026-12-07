@@ -1,0 +1,24 @@
+{
+  "name": "hwatu-rogue",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "고스톱 족보를 빌드하는 화투 로그라이트 (1단계: 카드 데이터 + 족보 점수 엔진)",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:site": "npm run build -- --outDir play --emptyOutDir"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  }
+}

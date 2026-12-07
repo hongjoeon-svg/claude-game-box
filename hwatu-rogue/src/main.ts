@@ -1,0 +1,20 @@
+import Phaser from 'phaser';
+import { DPR, H, W } from './layout';
+import { BootScene } from './scenes/BootScene';
+import { DebugScene } from './scenes/DebugScene';
+import './style.css';
+
+// 캔버스는 (390 x H) x DPR 크기로 만들고, 각 씬의 카메라를 DPR 배 확대해서 논리 좌표 390 x H 로 작업.
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: W * DPR,
+  height: H * DPR,
+  backgroundColor: '#123d22',
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  input: { activePointers: 2 },
+  scene: [BootScene, DebugScene],
+});
