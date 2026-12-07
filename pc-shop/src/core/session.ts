@@ -1,12 +1,50 @@
-// 가게 진행 상태 (2단계: 메모리에만 보관. 4단계에서 저장소 래퍼로 영속화)
+// 가게 진행 상태: 돈·평판·재고·하루 사이클.
+// state 는 평범한 JSON 객체라 4단계에서 저장소 래퍼로 그대로 저장/복원할 수 있습니다.
 import type { Catalog } from './catalog';
+import { isPartUnlocked } from './catalog';
 import type { Entitlements } from './entitlements';
 import { createEntitlements } from './entitlements';
 import { generateRequest } from './request';
 import type { SaleResult } from './satisfaction';
+import type { Part } from './types';
 import { Visit } from './visit';
+import { newParts } from './economy';
+import { createRng } from './rng';
+import {
+  addStock, mergeInto, quickOrderPrice, starterInventory, stockOf, takeStock, type Inventory,
+} from './inventory';
+import {
+  CLOSE_TIME, LAST_CALL, OPEN_TIME, TIME_COST, dailyDeal, rentFor, unlocksBetween, wholesalePrice,
+  type DailyDeal, type Unlocks,
+} from './day';
 
 export const STARTING_MONEY = 1_000_000;
+
+export interface SaleRecord {
+  archetypeId: string;
+  outcome: SaleResult['outcome'];
+  stars: number;
+  revenue: number;
+  profit: number;
+}
+
+export interface DayStats {
+  revenue: number;
+  /** 판매된 부품의 도매 원가 */
+  cogs: number;
+  /** 퀵 주문 할증분 */
+  quickExtra: number;
+  served: number;
+  sold: number;
+  starsSum: number;
+  bootFails: number;
+  repStart: number;
+  /** 오늘 팔려나간 부품 (다시 채우기용) */
+  soldParts: Inventory;
+  sales: SaleRecord[];
+}
+
+export type DayPhase = 'closed' | 'open';
 
 export interface SessionState {
   money: number;
@@ -15,6 +53,69 @@ export interface SessionState {
   seed: number;
   served: number;
   sold: number;
+  /** 0 = 개업 전 */
+  day: number;
+  /** 오늘 영업 시각 (분) */
+  minute: number;
+  phase: DayPhase;
+  inventory: Inventory;
+  /** 다음 날 아침 입고 예정 */
+  pending: Inventory;
+  /** 오늘 밤 이미 도매 주문을 넣었는지 */
+  orderedTonight: boolean;
+  shopLevel: number;
+  today: DayStats;
+}
+
+export interface DaySummary {
+  day: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  quickExtra: number;
+  rent: number;
+  netProfit: number;
+  served: number;
+  sold: number;
+  avgStars: number;
+  bootFails: number;
+  repBefore: number;
+  repAfter: number;
+  unlocks: Unlocks;
+  moneyAfter: number;
+  sales: SaleRecord[];
+}
+
+export interface MorningReport {
+  day: number;
+  delivered: Inventory;
+  deal: DailyDeal | null;
+}
+
+export type OrderResult = { ok: true; total: number } | { ok: false; reason: 'money' | 'locked' | 'empty' | 'already' | 'phase' };
+
+function emptyStats(rep: number): DayStats {
+  return { revenue: 0, cogs: 0, quickExtra: 0, served: 0, sold: 0, starsSum: 0, bootFails: 0, repStart: rep, soldParts: {}, sales: [] };
+}
+
+export function newSessionState(cat: Catalog, init?: Partial<SessionState>): SessionState {
+  return {
+    money: STARTING_MONEY,
+    reputation: 0,
+    seed: 1,
+    served: 0,
+    sold: 0,
+    day: 0,
+    minute: OPEN_TIME,
+    phase: 'closed',
+    inventory: {},
+    // 개업 첫날 아침에 기본 부품이 들어옴
+    pending: starterInventory(cat),
+    orderedTonight: false,
+    shopLevel: 1,
+    today: emptyStats(init?.reputation ?? 0),
+    ...init,
+  };
 }
 
 export class ShopSession {
@@ -22,28 +123,196 @@ export class ShopSession {
   readonly entitlements: Entitlements;
 
   constructor(private readonly cat: Catalog, init?: Partial<SessionState>, entitlements?: Entitlements) {
-    this.state = { money: STARTING_MONEY, reputation: 0, seed: 1, served: 0, sold: 0, ...init };
+    this.state = newSessionState(cat, init);
     this.entitlements = entitlements ?? createEntitlements('paid');
   }
 
+  // ───────── 조회 ─────────
+
+  stock(id: string): number {
+    return stockOf(this.state.inventory, id);
+  }
+
+  isAvailable(p: Part): boolean {
+    return isPartUnlocked(p, this.state.reputation, this.entitlements);
+  }
+
+  /** 오늘의 도매 특가 (마감 후 주문에 적용) */
+  get deal(): DailyDeal | null {
+    return dailyDeal(this.cat, Math.max(1, this.state.day), (p) => this.isAvailable(p));
+  }
+
+  unitWholesale(p: Part): number {
+    return wholesalePrice(p, this.deal);
+  }
+
+  get rent(): number {
+    return rentFor(this.state.shopLevel);
+  }
+
+  canAcceptCustomer(): boolean {
+    return this.state.phase === 'open' && this.state.minute < LAST_CALL;
+  }
+
+  // ───────── 하루 흐름 ─────────
+
+  /** 아침: 입고 처리 후 문을 연다 */
+  startDay(): MorningReport {
+    if (this.state.phase !== 'closed') throw new Error('이미 영업 중');
+    const s = this.state;
+    s.day++;
+    s.minute = OPEN_TIME;
+    s.phase = 'open';
+    s.orderedTonight = false;
+    const delivered = s.pending;
+    mergeInto(s.inventory, delivered);
+    s.pending = {};
+    s.today = emptyStats(s.reputation);
+    return { day: s.day, delivered, deal: this.deal };
+  }
+
+  /** 다음 손님 입장 (시계가 흐름) */
   nextVisit(archetypeId?: string): Visit {
+    const s = this.state;
+    const seed = s.seed++;
+    if (s.phase === 'open') {
+      const [lo, hi] = TIME_COST.arrivalGap;
+      // 첫 손님은 개점 직후
+      const gap = s.today.served === 0 ? 5 : createRng(seed * 31 + 7).int(lo, hi);
+      s.minute = Math.min(CLOSE_TIME, s.minute + gap + TIME_COST.talk);
+    }
     const request = generateRequest(this.cat, {
-      seed: this.state.seed++,
-      reputation: this.state.reputation,
+      seed,
+      reputation: s.reputation,
       archetypeId,
       entitlements: this.entitlements,
     });
-    return new Visit(this.cat, request, { reputation: this.state.reputation, entitlements: this.entitlements });
+    return new Visit(this.cat, request, {
+      reputation: s.reputation,
+      entitlements: this.entitlements,
+      stock: (id) => this.stock(id),
+    });
   }
 
-  /** 판매 결과 반영. 2단계에선 부품 재고 없이 도매가를 즉시 지불한 것으로 계산 */
-  apply(result: SaleResult): { money: number; reputation: number } {
-    this.state.served++;
+  private tick(min: number) {
+    if (this.state.phase === 'open') this.state.minute = Math.min(CLOSE_TIME, this.state.minute + min);
+  }
+
+  /** 전원 테스트에 쓴 시간 */
+  recordPowerOn(ok: boolean): void {
+    this.tick(TIME_COST.powerOn + (ok ? 0 : TIME_COST.bootFailExtra));
+    if (!ok) this.state.today.bootFails++;
+  }
+
+  /** 퀵 주문: 비싸지만 바로 들어옴 */
+  quickOrderCost(p: Part, qty: number): number {
+    return quickOrderPrice(p, qty);
+  }
+
+  quickOrder(p: Part, qty: number): boolean {
+    const price = this.quickOrderCost(p, qty);
+    if (qty <= 0 || this.state.money < price || !this.isAvailable(p)) return false;
+    this.state.money -= price;
+    addStock(this.state.inventory, p.id, qty);
+    this.state.today.quickExtra += price - p.cost * qty;
+    this.tick(TIME_COST.quickOrder);
+    return true;
+  }
+
+  /** 응대 결과 반영: 판매되면 재고 차감, 매출 입금 */
+  completeVisit(result: SaleResult, visit?: Visit): { money: number; reputation: number } {
+    const s = this.state;
+    const t = s.today;
+    s.served++;
+    t.served++;
     if (result.outcome === 'sold') {
-      this.state.sold++;
-      this.state.money += result.profit;
+      s.sold++;
+      t.sold++;
+      t.starsSum += result.stars;
+      if (visit) {
+        const qty = visit.request.quantity;
+        for (const p of newParts(visit.build, visit.request)) {
+          // 조립 단계에서 재고를 확인하므로 정상적으로는 항상 성공
+          takeStock(s.inventory, p.id, Math.min(qty, this.stock(p.id)));
+          addStock(t.soldParts, p.id, qty);
+        }
+      }
+      s.money += result.revenue;
+      t.revenue += result.revenue;
+      t.cogs += result.revenue - result.profit;
     }
-    this.state.reputation = Math.max(0, this.state.reputation + result.repDelta);
-    return { money: this.state.money, reputation: this.state.reputation };
+    t.sales.push({
+      archetypeId: visit?.request.archetypeId ?? '',
+      outcome: result.outcome,
+      stars: result.stars,
+      revenue: result.outcome === 'sold' ? result.revenue : 0,
+      profit: result.outcome === 'sold' ? result.profit : 0,
+    });
+    s.reputation = Math.max(0, s.reputation + result.repDelta);
+    this.tick(TIME_COST.saleWrapUp);
+    return { money: s.money, reputation: s.reputation };
+  }
+
+  /** 하위 호환 (2단계 API) */
+  apply(result: SaleResult): { money: number; reputation: number } {
+    return this.completeVisit(result);
+  }
+
+  /** 마감: 임대료 내고 정산서 */
+  closeDay(): DaySummary {
+    const s = this.state;
+    if (s.phase !== 'open') throw new Error('영업 중이 아님');
+    s.phase = 'closed';
+    const t = s.today;
+    const rent = this.rent;
+    s.money -= rent;
+    const grossProfit = t.revenue - t.cogs;
+    return {
+      day: s.day,
+      revenue: t.revenue,
+      cogs: t.cogs,
+      grossProfit,
+      quickExtra: t.quickExtra,
+      rent,
+      netProfit: grossProfit - t.quickExtra - rent,
+      served: t.served,
+      sold: t.sold,
+      avgStars: t.sold ? t.starsSum / t.sold : 0,
+      bootFails: t.bootFails,
+      repBefore: t.repStart,
+      repAfter: s.reputation,
+      unlocks: unlocksBetween(this.cat, t.repStart, s.reputation),
+      moneyAfter: s.money,
+      sales: t.sales,
+    };
+  }
+
+  /** 도매 주문서 합계 */
+  orderTotal(cart: Inventory): number {
+    let total = 0;
+    for (const [id, n] of Object.entries(cart)) {
+      const p = this.cat.byId.get(id);
+      if (p && n > 0) total += this.unitWholesale(p) * n;
+    }
+    return total;
+  }
+
+  /** 마감 후 도매 주문: 돈은 지금 나가고, 물건은 내일 아침 도착 */
+  placeOrder(cart: Inventory): OrderResult {
+    const s = this.state;
+    if (s.phase !== 'closed' || s.day === 0) return { ok: false, reason: 'phase' };
+    if (s.orderedTonight) return { ok: false, reason: 'already' };
+    const lines = Object.entries(cart).filter(([, n]) => n > 0);
+    if (!lines.length) return { ok: false, reason: 'empty' };
+    for (const [id] of lines) {
+      const p = this.cat.byId.get(id);
+      if (!p || !this.isAvailable(p)) return { ok: false, reason: 'locked' };
+    }
+    const total = this.orderTotal(cart);
+    if (total > s.money) return { ok: false, reason: 'money' };
+    s.money -= total;
+    for (const [id, n] of lines) addStock(s.pending, id, n);
+    s.orderedTonight = true;
+    return { ok: true, total };
   }
 }

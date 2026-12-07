@@ -7,7 +7,7 @@ import type { Entitlements } from './entitlements';
 import type { Build, Category, CustomerRequest, Part, PartOf } from './types';
 import { checkBuild, type CompatResult } from './compat';
 import { computePerf, targetRatio, type PerfReport } from './perf';
-import { fairPrice, haggleCounter, wholesaleCost } from './economy';
+import { fairPrice, haggleCounter, newParts, wholesaleCost } from './economy';
 import { evaluateSale, type SaleResult } from './satisfaction';
 import { createRng, type Rng } from './rng';
 
@@ -15,7 +15,13 @@ export type VisitPhase = 'assembling' | 'pricing' | 'haggling' | 'done';
 
 export type PlaceResult =
   | { ok: true; replaced?: Part }
-  | { ok: false; reason: 'locked' | 'locked_part' };
+  | { ok: false; reason: 'locked' | 'locked_part' | 'out_of_stock' };
+
+export interface StockShortage {
+  part: Part;
+  need: number;
+  have: number;
+}
 
 export type OfferResult =
   | { kind: 'counter'; price: number; round: number }
@@ -24,6 +30,8 @@ export type OfferResult =
 export interface VisitOptions {
   reputation: number;
   entitlements?: Entitlements;
+  /** 부품 재고 조회. 없으면 재고 무제한 (테스트·디버그용) */
+  stock?: (id: string) => number;
 }
 
 export class Visit {
@@ -63,9 +71,21 @@ export class Visit {
     ) as PartOf<C>[];
   }
 
+  /** 손님이 원래 갖고 있던 부품인지 */
+  isExisting(part: Part): boolean {
+    return this.request.existing?.[part.category]?.id === part.id;
+  }
+
+  /** 가게 재고 (손님 부품은 무한, 재고 시스템 없으면 무한) */
+  stockOf(part: Part): number {
+    if (this.isExisting(part) || !this.opts.stock) return Infinity;
+    return this.opts.stock(part.id);
+  }
+
   place(part: Part): PlaceResult {
     this.assertPhase('assembling');
     if (this.isLocked(part.category)) return { ok: false, reason: 'locked' };
+    if (this.stockOf(part) < 1) return { ok: false, reason: 'out_of_stock' };
     const replaced = this.build[part.category];
     (this.build as Record<string, Part>)[part.category] = part;
     this.verified = false;
@@ -141,10 +161,19 @@ export class Visit {
     return Math.floor(this.request.budget * (1 + this.request.budgetFlex));
   }
 
+  /** 주문 대수만큼 재고가 모자란 부품 */
+  stockShortage(): StockShortage[] {
+    const need = this.request.quantity;
+    return newParts(this.build, this.request)
+      .map((part) => ({ part, need, have: this.stockOf(part) }))
+      .filter((s) => s.have < s.need);
+  }
+
   /** 판매가 제시. 흥정하는 손님이면 역제안이 올 수 있음 */
   offer(price: number): OfferResult {
     this.assertPhase('pricing');
     if (!this.verified) throw new Error('부팅 검사를 통과하지 않은 견적');
+    if (this.stockShortage().length) throw new Error('재고 부족');
     this.askedPrice = price;
     const h = this.archetype.haggle;
     // 예산을 크게 넘으면 흥정 없이 바로 판정 (거절)

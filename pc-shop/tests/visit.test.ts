@@ -96,14 +96,16 @@ describe('손님 1명 응대 흐름', () => {
 describe('가게 세션', () => {
   it('판매하면 돈과 평판이 반영된다', () => {
     const s = new ShopSession(cat);
+    s.startDay();
     const v = s.nextVisit('student_gamer');
-    const sol = solveCheapest(cat, { targets: v.request.targets, prefs: v.request.prefs, filter: unlockedFilter(0) })!;
+    const sol =solveCheapest(cat, { targets: v.request.targets, prefs: v.request.prefs, filter: unlockedFilter(0) })!;
     fill(v, sol.build);
     v.powerOn();
     const r = v.offer(v.fairPrice);
     if (r.kind !== 'final') throw new Error();
     s.apply(r.result);
-    expect(s.state.money).toBe(STARTING_MONEY + r.result.profit);
+    // 3단계부터: 부품은 미리 사둔 재고이므로 매출 전액이 들어옴
+    expect(s.state.money).toBe(STARTING_MONEY + r.result.revenue);
     expect(s.state.reputation).toBe(Math.max(0, r.result.repDelta));
     expect(s.state.served).toBe(1);
   });

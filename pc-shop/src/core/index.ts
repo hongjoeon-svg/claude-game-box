@@ -22,3 +22,5 @@ export * from './text';
 export { createRng, type Rng } from './rng';
 export * from './visit';
 export * from './session';
+export * from './inventory';
+export * from './day';
