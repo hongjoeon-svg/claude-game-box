@@ -1,0 +1,188 @@
+// 손님 1명 응대 흐름 (순수 로직). 화면(Phaser)은 이 클래스를 호출만 합니다.
+//  입장 → 조립(place/remove) → 전원 검사(powerOn) → 가격 제시(offer) → 흥정 → 판매 결과(finalize)
+
+import type { Catalog } from './catalog';
+import { isPartUnlocked } from './catalog';
+import type { Entitlements } from './entitlements';
+import type { Build, Category, CustomerRequest, Part, PartOf } from './types';
+import { checkBuild, type CompatResult } from './compat';
+import { computePerf, targetRatio, type PerfReport } from './perf';
+import { fairPrice, haggleCounter, wholesaleCost } from './economy';
+import { evaluateSale, type SaleResult } from './satisfaction';
+import { createRng, type Rng } from './rng';
+
+export type VisitPhase = 'assembling' | 'pricing' | 'haggling' | 'done';
+
+export type PlaceResult =
+  | { ok: true; replaced?: Part }
+  | { ok: false; reason: 'locked' | 'locked_part' };
+
+export type OfferResult =
+  | { kind: 'counter'; price: number; round: number }
+  | { kind: 'final'; result: SaleResult };
+
+export interface VisitOptions {
+  reputation: number;
+  entitlements?: Entitlements;
+}
+
+export class Visit {
+  readonly request: CustomerRequest;
+  build: Build;
+  phase: VisitPhase = 'assembling';
+  /** 전원 버튼을 누른 횟수 (나중에 시간·평판 패널티에 사용) */
+  powerOnAttempts = 0;
+  bootFailures = 0;
+  /** 마지막으로 부팅에 성공한 견적 그대로인지 */
+  private verified = false;
+
+  private haggleRound = 0;
+  private askedPrice = 0;
+  private counterPrice = 0;
+  private readonly rng: Rng;
+  result?: SaleResult;
+
+  constructor(private readonly cat: Catalog, request: CustomerRequest, private readonly opts: VisitOptions) {
+    this.request = request;
+    this.build = request.existing ? { ...request.existing } : {};
+    this.rng = createRng(request.seed ^ 0x5eed);
+  }
+
+  get archetype() {
+    return this.cat.archetypesById.get(this.request.archetypeId)!;
+  }
+
+  isLocked(c: Category): boolean {
+    return this.request.locked?.includes(c) ?? false;
+  }
+
+  /** 선반에 보이는 부품: 해금된 것 + 손님이 원래 갖고 있던 것 */
+  shelf<C extends Category>(c: C): PartOf<C>[] {
+    return (this.cat.byCategory[c] as Part[]).filter(
+      (p) => isPartUnlocked(p, this.opts.reputation, this.opts.entitlements) || this.request.existing?.[c]?.id === p.id,
+    ) as PartOf<C>[];
+  }
+
+  place(part: Part): PlaceResult {
+    this.assertPhase('assembling');
+    if (this.isLocked(part.category)) return { ok: false, reason: 'locked' };
+    const replaced = this.build[part.category];
+    (this.build as Record<string, Part>)[part.category] = part;
+    this.verified = false;
+    return { ok: true, replaced: replaced && replaced.id !== part.id ? replaced : undefined };
+  }
+
+  remove(c: Category): Part | undefined {
+    this.assertPhase('assembling');
+    if (this.isLocked(c)) return undefined;
+    const p = this.build[c];
+    delete this.build[c];
+    this.verified = false;
+    return p;
+  }
+
+  clear(): void {
+    this.assertPhase('assembling');
+    this.build = this.request.existing ? { ...this.request.existing } : {};
+    this.verified = false;
+  }
+
+  /** 견적 고수 손님: 가져온 견적서대로 담기 */
+  loadQuote(): void {
+    this.assertPhase('assembling');
+    if (!this.request.quote) return;
+    this.clear();
+    for (const id of this.request.quote.partIds) {
+      const p = this.cat.byId.get(id);
+      if (p) (this.build as Record<string, Part>)[p.category] = p;
+    }
+  }
+
+  /** 실시간 미리보기 (부팅 여부와 무관한 수치) */
+  preview(): { compat: CompatResult; perf: PerfReport; ratios: number[]; fair: number; cost: number } {
+    const compat = checkBuild(this.build);
+    const perf = computePerf(this.build, this.cat.games);
+    return {
+      compat,
+      perf,
+      ratios: this.request.targets.map((t) => targetRatio(t, perf, this.cat.gamesById)),
+      fair: fairPrice(this.build, this.request),
+      cost: wholesaleCost(this.build, this.request),
+    };
+  }
+
+  /** 전원 ON. 성공하면 가격 책정 단계로 */
+  powerOn(): CompatResult {
+    this.assertPhase('assembling');
+    this.powerOnAttempts++;
+    const r = checkBuild(this.build);
+    if (r.ok) {
+      this.verified = true;
+      this.phase = 'pricing';
+    } else {
+      this.bootFailures++;
+    }
+    return r;
+  }
+
+  /** 가격 단계에서 조립대로 돌아가기 */
+  backToAssembly(): void {
+    this.assertPhase('pricing');
+    this.phase = 'assembling';
+  }
+
+  get fairPrice(): number {
+    return fairPrice(this.build, this.request);
+  }
+  get unitCost(): number {
+    return wholesaleCost(this.build, this.request);
+  }
+  get maxAcceptable(): number {
+    return Math.floor(this.request.budget * (1 + this.request.budgetFlex));
+  }
+
+  /** 판매가 제시. 흥정하는 손님이면 역제안이 올 수 있음 */
+  offer(price: number): OfferResult {
+    this.assertPhase('pricing');
+    if (!this.verified) throw new Error('부팅 검사를 통과하지 않은 견적');
+    this.askedPrice = price;
+    const h = this.archetype.haggle;
+    // 예산을 크게 넘으면 흥정 없이 바로 판정 (거절)
+    if (h.rounds > 0 && price <= this.maxAcceptable * 1.15) {
+      const counter = haggleCounter(h, price, this.haggleRound, this.rng.next);
+      if (counter !== null && counter < price) {
+        this.counterPrice = counter;
+        this.phase = 'haggling';
+        return { kind: 'counter', price: counter, round: this.haggleRound };
+      }
+    }
+    return { kind: 'final', result: this.finalize(price) };
+  }
+
+  /** 손님 역제안에 답하기 */
+  respond(accept: boolean): OfferResult {
+    this.assertPhase('haggling');
+    if (accept) return { kind: 'final', result: this.finalize(this.counterPrice, 'accepted') };
+    this.haggleRound++;
+    const h = this.archetype.haggle;
+    if (this.haggleRound < h.rounds) {
+      // 한 번 더 조름 (첫 제안보다는 덜 깎음)
+      const counter = Math.max(this.counterPrice, haggleCounter({ ...h, discount: [h.discount[0] * 0.5, h.discount[1] * 0.5] }, this.askedPrice, this.haggleRound, this.rng.next) ?? this.askedPrice);
+      if (counter < this.askedPrice) {
+        this.counterPrice = counter;
+        return { kind: 'counter', price: counter, round: this.haggleRound };
+      }
+    }
+    return { kind: 'final', result: this.finalize(this.askedPrice, 'refused') };
+  }
+
+  private finalize(price: number, haggle?: 'accepted' | 'refused'): SaleResult {
+    this.phase = 'done';
+    this.result = evaluateSale(this.cat, { request: this.request, build: this.build, price, haggle });
+    return this.result;
+  }
+
+  private assertPhase(p: VisitPhase) {
+    if (this.phase !== p) throw new Error(`잘못된 단계: ${this.phase} (기대: ${p})`);
+  }
+}

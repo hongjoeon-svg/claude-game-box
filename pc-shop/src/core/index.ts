@@ -20,3 +20,5 @@ export * from './economy';
 export * from './entitlements';
 export * from './text';
 export { createRng, type Rng } from './rng';
+export * from './visit';
+export * from './session';

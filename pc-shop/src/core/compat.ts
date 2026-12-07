@@ -1,5 +1,6 @@
 import type { Build, Category, CompatIssue, BootFail } from './types';
 import { CATEGORY_LABEL } from './types';
+import { josa } from './text';
 
 /** 기본 쿨러가 감당하는 발열(W) */
 export const STOCK_COOLER_CAPACITY = 75;
@@ -53,7 +54,7 @@ export function checkBuild(b: Build): CompatResult {
   for (const c of REQUIRED) {
     if (!b[c]) {
       if (c === 'ssd') fatal('NO_BOOT_DEVICE', ['ssd'], '저장장치가 없어 운영체제를 찾을 수 없어요', 'no_boot_device');
-      else fatal('MISSING_PART', [c], `${CATEGORY_LABEL[c]}이(가) 빠졌어요`, c === 'psu' ? 'no_power' : 'no_post');
+      else fatal('MISSING_PART', [c], `${josa(CATEGORY_LABEL[c], '이', '가')} 빠졌어요`, c === 'psu' ? 'no_power' : 'no_post');
     }
   }
   if (needsDedicatedGpu(b) && !b.gpu)

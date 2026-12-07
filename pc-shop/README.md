@@ -7,9 +7,21 @@
 ```bash
 npm install
 npm test          # 단위 테스트 (Vitest)
-npm run dev       # http://localhost:5173 — 1단계 견적 시뮬레이터
-npm run dev:host  # 같은 Wi-Fi의 아이폰에서 접속할 때
+npm run dev       # http://localhost:5173 — 게임
+                  # http://localhost:5173/debug.html — 계산 로직 디버그 페이지
+npm run dev:host  # 같은 Wi-Fi의 아이폰에서 접속할 때 (표시되는 Network 주소로 접속)
 ```
+
+### 확인용 URL 옵션
+
+| 옵션 | 예 | 설명 |
+|---|---|---|
+| `rep` | `?rep=40` | 시작 평판 (상위 부품·손님 해금) |
+| `cust` | `?cust=quote_expert` | 첫 손님 유형 고정 (`customers.json`의 id) |
+| `seed` | `?seed=5` | 손님 시드 고정 |
+| `safe` | `?safe=1` | PC 브라우저에서 아이폰 노치 영역 흉내 |
+
+예: `http://localhost:5173/?rep=10&cust=cheapskate` → 흥정하는 손님
 
 ## 구조
 
@@ -24,7 +36,11 @@ npm run dev:host  # 같은 Wi-Fi의 아이폰에서 접속할 때
 | `src/core/economy.ts` | 조립비, 원가, 평판 변화, 흥정 |
 | `src/core/entitlements.ts` | 유료(paid) ↔ 무료+인앱(freemium) 전환 지점 |
 | `src/data/*.json` | 부품 / 게임 / 손님 데이터 (모두 가상 브랜드·패러디 이름) |
-| `src/debug/` | 1단계 디버그 페이지 (2단계에서 교체) |
+| `src/core/visit.ts` | 손님 1명 응대 흐름 (조립 → 전원 → 가격 → 흥정 → 결과) |
+| `src/core/session.ts` | 돈·평판·손님 시드 (지금은 메모리, 4단계에서 저장) |
+| `src/game/` | Phaser 3 화면. `scenes/ShopScene.ts` 가 흐름을, `views/` 가 각 화면 조각을 담당 |
+| `src/game/assets.ts` | 에셋 레이어. 텍스처 키만 쓰므로 `ASSET_URLS`에 이미지 경로만 넣으면 교체됨 |
+| `src/debug/` | 계산 로직 디버그 페이지 (`debug.html`) |
 
 ## 밸런스 메모
 
