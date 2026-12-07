@@ -9,7 +9,7 @@
 //  - 바닥에 같은 월이 3장 있으면 (뻑 더미 포함) 4번째 패로 전부 먹음
 // 판은 턴을 다 쓰거나 "스톱"을 누르면 끝나고, 먹은 패 전체로 점수를 계산.
 import { makeStandardDeck, getCardDef } from './cards';
-import type { Modifier } from './modifiers';
+import type { Modifier, RoundShape } from './modifiers';
 import { Rng } from './rng';
 import { scoreCaptured, type ScoreResult } from './scoring';
 import type { CardInstance, YakuId } from './types';
@@ -24,6 +24,8 @@ export interface RoundConfig {
   turns?: number;
   modifiers?: readonly Modifier[];
   yakuLevels?: Partial<Record<YakuId, number>>;
+  /** 가진 돈 (복주머니 같은 부적용) */
+  money?: number;
 }
 
 export const ROUND_DEFAULTS = { handSize: 8, floorSize: 8, turns: 5 } as const;
@@ -47,6 +49,7 @@ export interface RoundState {
   stopped: boolean;
   modifiers: readonly Modifier[];
   yakuLevels: Partial<Record<YakuId, number>>;
+  money: number;
 }
 
 export type TurnEvent =
@@ -68,11 +71,17 @@ export interface TurnResult {
 const monthOf = (c: CardInstance) => getCardDef(c.defId).month;
 
 export function createRound(cfg: RoundConfig): RoundState {
-  const handSize = cfg.handSize ?? ROUND_DEFAULTS.handSize;
-  const floorSize = cfg.floorSize ?? ROUND_DEFAULTS.floorSize;
-  const turns = cfg.turns ?? ROUND_DEFAULTS.turns;
+  const shape: RoundShape = {
+    handSize: cfg.handSize ?? ROUND_DEFAULTS.handSize,
+    floorSize: cfg.floorSize ?? ROUND_DEFAULTS.floorSize,
+    turns: cfg.turns ?? ROUND_DEFAULTS.turns,
+  };
+  for (const m of cfg.modifiers ?? []) m.adjustRound?.(shape);
   const deck = new Rng(cfg.seed).shuffle(cfg.deck ?? makeStandardDeck());
-  if (deck.length < handSize + floorSize) throw new Error('덱이 너무 적음');
+  // 덱이 작으면 바닥패부터 줄임 (손패는 지킴)
+  const handSize = Math.min(shape.handSize, deck.length);
+  const floorSize = Math.max(0, Math.min(shape.floorSize, deck.length - handSize));
+  const turns = shape.turns;
   return {
     target: cfg.target,
     turnsTotal: Math.min(turns, handSize),
@@ -85,6 +94,7 @@ export function createRound(cfg: RoundConfig): RoundState {
     stopped: false,
     modifiers: cfg.modifiers ?? [],
     yakuLevels: cfg.yakuLevels ?? {},
+    money: cfg.money ?? 0,
   };
 }
 
@@ -104,7 +114,7 @@ export function scoreRound(state: RoundState): ScoreResult {
     captured: state.captured,
     modifiers: state.modifiers,
     yakuLevels: state.yakuLevels,
-    state: { turnsLeft: state.turnsLeft },
+    state: { turnsLeft: state.turnsLeft, money: state.money, ...state.stats },
   });
 }
 

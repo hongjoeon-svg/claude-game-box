@@ -10,15 +10,37 @@ export interface ScoringCard {
   special?: SpecialId;
 }
 
-/** 판 진행 상황 중 점수에 영향을 줄 수 있는 값 (2단계 이후 계속 늘어날 예정) */
+/** 판 진행 상황 중 점수에 영향을 줄 수 있는 값 */
 export interface ScoringState {
   /** 남은 턴 수 */
   turnsLeft: number;
   /** 가진 돈 */
   money: number;
+  /** 이번 판 쪽·뻑·따닥 횟수 */
+  jjok: number;
+  ppeok: number;
+  ttadak: number;
 }
 
-export const DEFAULT_STATE: Readonly<ScoringState> = { turnsLeft: 0, money: 0 };
+export const DEFAULT_STATE: Readonly<ScoringState> = { turnsLeft: 0, money: 0, jjok: 0, ppeok: 0, ttadak: 0 };
+
+/** 판 시작 설정 중 부적이 바꿀 수 있는 값 */
+export interface RoundShape {
+  handSize: number;
+  floorSize: number;
+  turns: number;
+}
+
+/** 판 클리어 보상 계산에 쓰는 정보 */
+export interface RewardInfo {
+  turnsLeft: number;
+  money: number;
+  score: number;
+  target: number;
+  jjok: number;
+  ppeok: number;
+  ttadak: number;
+}
 
 /** 훅 안에서 칩·배율을 바꿀 때 쓰는 도구. 호출할 때마다 연출 단계가 하나씩 기록됨 */
 export interface ScoreApi {
@@ -54,4 +76,9 @@ export interface Modifier {
   onYakuScored?(api: ScoreApi, yaku: YakuResult): void;
   /** 모든 카드·족보 계산이 끝난 뒤 */
   onFinal?(api: ScoreApi): void;
+
+  /** 판 시작 설정 바꾸기 (손패 장수·턴 수 등). 전달된 복사본을 직접 수정 */
+  adjustRound?(shape: RoundShape): void;
+  /** 판 클리어 보상에 더할 돈 */
+  rewardBonus?(info: RewardInfo): number;
 }

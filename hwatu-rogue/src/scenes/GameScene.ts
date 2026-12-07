@@ -3,8 +3,13 @@
 // 손패를 끌어서 바닥에 놓거나, 탭해서 고른 뒤 한 번 더 탭(또는 짝 카드 탭)하면 냄.
 import Phaser from 'phaser';
 import { targetForRound } from '../core/balance';
+import { RELICS, RARITY_LABEL, type RelicId } from '../core/relics';
+import { applyClear, computeReward, nextRoundConfig } from '../core/run';
+import { session } from '../game/session';
+import { showDeckView } from '../ui/DeckView';
+import { showModal } from '../ui/Modal';
+import { RelicBar } from '../ui/RelicBar';
 import { getCardDef } from '../core/cards';
-import { randomSeed } from '../core/rng';
 import {
   createRound,
   finishRound,
@@ -30,6 +35,7 @@ const COLOR_SELECT = 0xffd54f;
 const COLOR_MATCH = 0x69f0ae;
 
 interface Layout {
+  relicY: number;
   hudY: number;
   capY: number;
   capH: number;
@@ -53,7 +59,6 @@ interface Layout {
 export class GameScene extends Phaser.Scene {
   private L!: Layout;
   private state!: RoundState;
-  private roundIndex = 0;
 
   private sprites = new Map<string, CardSprite>();
   /** 화면에 보이는 순서대로의 카드 uid (연출 중에는 상태보다 먼저/늦게 바뀜) */
@@ -79,12 +84,19 @@ export class GameScene extends Phaser.Scene {
   private progressBar!: Phaser.GameObjects.Graphics;
   private stopBtn!: Button;
   private overlay?: Phaser.GameObjects.Container;
+  private relicBar!: RelicBar;
 
   constructor() {
     super('Game');
   }
 
   create() {
+    // 씬은 상점 ↔ 판을 오갈 때 재사용되므로 이전 판의 참조를 비움
+    this.sprites.clear();
+    this.capLabels.clear();
+    this.overlay = undefined;
+    this.busy = false;
+    this.selected = null;
     setupCamera(this);
     this.input.dragDistanceThreshold = 6;
     this.L = this.computeLayout();
@@ -97,7 +109,8 @@ export class GameScene extends Phaser.Scene {
   private computeLayout(): Layout {
     const inset = safeInsets();
     const hudY = inset.top;
-    const capY = hudY + 34;
+    const relicY = hudY + 28;
+    const capY = relicY + 34;
     const capH = 70;
     const floorY = capY + capH + 6;
     const slotW = (W - PAD * 2) / 6;
@@ -120,6 +133,7 @@ export class GameScene extends Phaser.Scene {
     // 손패 두 줄을 남는 공간 가운데에 배치
     const handY = handTop + Math.max(0, Math.floor((avail - (handH * 2 + handGap)) / 2));
     return {
+      relicY,
       hudY,
       capY,
       capH,
@@ -154,6 +168,10 @@ export class GameScene extends Phaser.Scene {
     this.hudTarget = this.add.text(W / 2, L.hudY + 14, '', textStyle(15, '#ffe082', { fontStyle: 'bold' })).setOrigin(0.5);
     this.hudTurns = this.add.text(W - PAD, L.hudY + 14, '', textStyle(14, '#ffffff', { fontStyle: 'bold' })).setOrigin(1, 0.5);
 
+    // 부적 줄 (탭하면 설명)
+    this.relicBar = new RelicBar(this, 0, L.relicY + 16, 28, (id) => this.showRelicInfo(id));
+    this.relicBar.x = (W - this.relicBar.barWidth) / 2;
+
     // 먹은 패 영역
     this.add.rectangle(W / 2, L.capY + L.capH / 2, W - PAD, L.capH, 0x000000, 0.25);
     const gw = (W - PAD * 2) / 4;
@@ -182,8 +200,13 @@ export class GameScene extends Phaser.Scene {
 
     // 버튼
     const bw = (W - PAD * 2 - 8) / 2;
-    new Button(this, PAD + bw / 2, L.btnY + 22, bw, 44, '⟳ 새로 섞기', () => {
-      if (!this.busy) this.startRound();
+    new Button(this, PAD + bw / 2, L.btnY + 22, bw, 44, '📜 덱 보기', () => {
+      if (this.busy) return;
+      showDeckView(this, {
+        title: '내 덱',
+        subtitle: `덱 ${session.run.deck.length}장 · 이번 판 더미 ${this.state.drawPile.length}장 남음`,
+        deck: session.run.deck,
+      });
     });
     this.stopBtn = new Button(
       this,
@@ -212,7 +235,10 @@ export class GameScene extends Phaser.Scene {
     this.floorSlots.clear();
     this.selected = null;
 
-    this.state = createRound({ seed: randomSeed(), target: targetForRound(this.roundIndex) });
+    const { run, config } = nextRoundConfig(session.run);
+    session.run = run;
+    this.state = createRound(config);
+    this.relicBar.setRelics(run.relics);
     this.vHand = this.state.hand.map((c) => c.uid);
     this.vFloor = this.state.floor.map((c) => c.uid);
     this.vCaptured = [];
@@ -256,13 +282,16 @@ export class GameScene extends Phaser.Scene {
   private handPos(i: number) {
     const L = this.L;
     const total = this.vHand.length;
-    const row = i < 4 ? 0 : 1;
-    const inRow = row === 0 ? Math.min(total, 4) : total - 4;
-    const col = row === 0 ? i : i - 4;
-    const rowW = inRow * L.handW + (inRow - 1) * L.handGap;
+    const perRow = Math.max(4, Math.ceil(total / 2));
+    const row = i < perRow ? 0 : 1;
+    const inRow = row === 0 ? Math.min(total, perRow) : total - perRow;
+    const col = row === 0 ? i : i - perRow;
+    // 한 줄에 5장 이상이면 겹쳐서 화면 안에 맞춤
+    const step = Math.min(L.handW + L.handGap, inRow > 1 ? (W - PAD * 2 - L.handW) / (inRow - 1) : 0);
+    const rowW = L.handW + (inRow - 1) * step;
     const x0 = (W - rowW) / 2 + L.handW / 2;
     return {
-      x: x0 + col * (L.handW + L.handGap),
+      x: x0 + col * step,
       y: L.handY + L.handH / 2 + row * (L.handH + L.handGap),
       scale: 1,
     };
@@ -547,7 +576,7 @@ export class GameScene extends Phaser.Scene {
 
   private refreshHud() {
     const s = this.state;
-    this.hudRound.setText(`${this.roundIndex + 1}판`);
+    this.hudRound.setText(`${session.run.roundIndex + 1}판 · $${session.run.money}`);
     this.hudTarget.setText(`목표 ${s.target.toLocaleString('ko-KR')}점`);
     this.hudTurns.setText(`턴 ${s.turnsLeft}/${s.turnsTotal}`);
     this.pileText.setText(String(s.drawPile.length));
@@ -605,6 +634,7 @@ export class GameScene extends Phaser.Scene {
           const target = s.op === 'chips' ? this.chipsText : this.multText;
           this.tweens.add({ targets: target, scale: { from: 1.5, to: 1 }, duration: stepMs * 0.9, ease: 'Back.Out' });
           this.yakuText.setText(`${s.label}  ${s.op === 'chips' ? '칩' : '배율'} ${s.op === 'xmult' ? '×' : '+'}${s.amount}`);
+          if (s.modifierId) this.relicBar.flash(s.modifierId);
           if (s.cardUid) {
             const sp = this.sprites.get(s.cardUid);
             if (sp) {
@@ -635,40 +665,67 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private showRelicInfo(id: RelicId) {
+    const r = RELICS[id];
+    showModal(this, {
+      icon: r.icon,
+      title: r.name,
+      subtitle: `${RARITY_LABEL[r.rarity]} 부적 · 점수 계산은 왼쪽부터`,
+      body: r.description,
+      buttons: [{ label: '닫기' }],
+    });
+  }
+
   private showResult(score: ScoreResult, cleared: boolean) {
     const s = this.state;
+    const run = session.run;
+    const reward = cleared ? computeReward(run, s, score.total) : null;
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive();
-    const pw = W - 60;
-    const ph = 300;
-    const py = H / 2;
-    const panel = this.add.graphics();
-    panel.fillStyle(cleared ? 0x1b5e20 : 0x4a1010).fillRoundedRect(W / 2 - pw / 2, py - ph / 2, pw, ph, 18);
-    panel.lineStyle(3, cleared ? 0x69f0ae : 0xef5350).strokeRoundedRect(W / 2 - pw / 2, py - ph / 2, pw, ph, 18);
-    const title = this.add
-      .text(W / 2, py - ph / 2 + 44, cleared ? '클리어!' : '실패…', textStyle(40, cleared ? '#69f0ae' : '#ef9a9a', { fontStyle: 'bold' }))
-      .setOrigin(0.5);
-    const scoreLine = this.add
-      .text(W / 2, py - ph / 2 + 100, `${score.total.toLocaleString('ko-KR')} / ${s.target.toLocaleString('ko-KR')}점`, textStyle(24, '#ffffff', { fontStyle: 'bold' }))
-      .setOrigin(0.5);
-    const yaku = score.yaku.length ? score.yaku.map((y) => y.label).join(' · ') : '족보 없음';
+    const pw = W - 50;
+    const lines: string[] = [];
+    lines.push(score.yaku.length ? score.yaku.map((y) => y.label).join(' · ') : '족보 없음');
     const extra: string[] = [];
     if (s.stats.jjok) extra.push(`쪽 ${s.stats.jjok}`);
     if (s.stats.ppeok) extra.push(`뻑 ${s.stats.ppeok}`);
     if (s.stats.ttadak) extra.push(`따닥 ${s.stats.ttadak}`);
-    if (s.turnsLeft > 0) extra.push(`남은 턴 ${s.turnsLeft}`);
+    if (extra.length) lines.push(extra.join(' · '));
+    if (reward) {
+      lines.push('');
+      for (const l of reward.lines) lines.push(`${l.label}  +$${l.amount}`);
+      lines.push(`합계 +$${reward.total}  →  $${run.money + reward.total}`);
+    } else {
+      lines.push('', `${run.roundIndex + 1}판에서 런 종료`, `부적 ${run.relics.length}개 · 덱 ${run.deck.length}장`);
+    }
     const detail = this.add
-      .text(W / 2, py - ph / 2 + 150, `${yaku}\n칩 ${score.chips} × 배율 ${score.mult}${extra.length ? `\n${extra.join(' · ')}` : ''}`, textStyle(14, '#e0e0e0', { align: 'center', lineSpacing: 6 }))
+      .text(W / 2, 0, lines.join('\n'), textStyle(14, '#e0e0e0', { align: 'center', lineSpacing: 5 }))
       .setOrigin(0.5, 0);
+    const ph = 150 + detail.height + 70;
+    const top = H / 2 - ph / 2;
+    detail.y = top + 132;
+    const panel = this.add.graphics();
+    panel.fillStyle(cleared ? 0x1b5e20 : 0x4a1010).fillRoundedRect(W / 2 - pw / 2, top, pw, ph, 18);
+    panel.lineStyle(3, cleared ? 0x69f0ae : 0xef5350).strokeRoundedRect(W / 2 - pw / 2, top, pw, ph, 18);
+    const title = this.add
+      .text(W / 2, top + 44, cleared ? '클리어!' : '실패…', textStyle(40, cleared ? '#69f0ae' : '#ef9a9a', { fontStyle: 'bold' }))
+      .setOrigin(0.5);
+    const scoreLine = this.add
+      .text(W / 2, top + 100, `${score.total.toLocaleString('ko-KR')} / ${s.target.toLocaleString('ko-KR')}점`, textStyle(24, '#ffffff', { fontStyle: 'bold' }))
+      .setOrigin(0.5);
     const btn = new Button(
       this,
       W / 2,
-      py + ph / 2 - 42,
+      top + ph - 40,
       pw - 60,
       48,
-      cleared ? `다음 판 (목표 ${targetForRound(this.roundIndex + 1)}점) ▶` : '1판부터 다시',
+      cleared ? `상점으로 ▶  (다음 목표 ${targetForRound(run.roundIndex + 1)}점)` : '새 런 시작',
       () => {
-        this.roundIndex = cleared ? this.roundIndex + 1 : 0;
-        this.startRound();
+        if (reward) {
+          session.run = applyClear(session.run, reward);
+          this.scene.start('Shop');
+        } else {
+          session.newRun();
+          this.scene.restart();
+        }
       },
       cleared ? { off: 0x2e7d32, on: 0x2e7d32 } : { off: 0xc62828, on: 0xc62828 },
     );

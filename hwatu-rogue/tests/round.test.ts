@@ -24,6 +24,7 @@ function setup(hand: string[], floor: string[], draw: string[], extra: Partial<R
     stopped: false,
     modifiers: [],
     yakuLevels: {},
+    money: 0,
     ...extra,
   };
 }
