@@ -29,6 +29,7 @@ export class Shelf {
   private active: Category = 'cpu';
   private filled = new Set<Category>();
   private inUse = new Set<string>();
+  private stockOf: (p: Part) => number = () => Infinity;
   private cardH: number;
   private cardsY: number;
   private gesture: { startX: number; startY: number; startScroll: number; card?: Part; mode: 'pending' | 'scroll' | 'drag'; lastX: number; lastT: number } | null = null;
@@ -90,9 +91,10 @@ export class Shelf {
   get category() { return this.active; }
 
   /** parts: 현재 탭에 보여줄 부품, filled: 담긴 카테고리, inUse: 조립대에 올라간 부품 id */
-  setParts(parts: Part[], filled: Set<Category>, inUse: Set<string>, resetScroll = true) {
+  setParts(parts: Part[], filled: Set<Category>, inUse: Set<string>, resetScroll = true, stockOf?: (p: Part) => number) {
     this.filled = filled;
     this.inUse = inUse;
+    if (stockOf) this.stockOf = stockOf;
     this.drawTabs();
     this.strip.removeAll(true);
     this.cards = [];
@@ -116,6 +118,8 @@ export class Shelf {
     const s = this.scene;
     const h = this.cardH;
     const used = this.inUse.has(p.id);
+    const stock = this.stockOf(p);
+    const out = stock < 1 && !used;
     const g = s.add.graphics();
     roundRect(g, 0, 2, CARD_W, h, 12, 0x000000, undefined, 1, 0.08);
     roundRect(g, 0, 0, CARD_W, h, 12, 0xffffff, used ? COLOR.accent : COLOR.panelLine, used ? 2.5 : 1);
@@ -127,6 +131,10 @@ export class Shelf {
     if (p.rgb) items.push(text(s, CARD_W - 22, 5, '🌈', { size: 11 }));
     if (p.color === 'white') items.push(text(s, 6, 5, '⚪', { size: 10 }));
     if (used) items.push(text(s, CARD_W - 8, h - 18, '장착', { size: 10, bold: true, color: COLOR.accent }).setOrigin(1, 0));
+    else if (Number.isFinite(stock)) {
+      items.push(text(s, CARD_W - 8, h - 18, out ? '품절' : `재고${stock}`, { size: 10, bold: true, color: out ? COLOR.bad : COLOR.sub }).setOrigin(1, 0));
+    }
+    if (out) for (const it of [icon, name, spec]) it.setAlpha(0.35);
     const c = s.add.container(0, 0, items);
     c.setSize(CARD_W, h);
     return c;

@@ -6,9 +6,18 @@ import { customerImage, partIcon } from '../assets';
 import { specLines } from '../format';
 import { Button, bubble, dimmer, roundRect, text } from '../ui';
 
-export type PartPopupMode = 'add' | 'remove' | 'locked' | 'equipped';
+export type PartPopupMode = 'add' | 'remove' | 'locked' | 'equipped' | 'quick';
 
-export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMode, onAction: () => void) {
+export interface PartPopupInfo {
+  /** 가게 재고 (없으면 표시 안 함) */
+  stock?: number;
+  /** 퀵 주문 가격 */
+  quickPrice?: number;
+  /** 퀵 주문 가능 여부 (돈) */
+  canQuick?: boolean;
+}
+
+export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMode, onAction: () => void, info: PartPopupInfo = {}) {
   const root = scene.add.container(0, 0).setDepth(500);
   const close = () => {
     scene.tweens.add({ targets: card, scale: 0.9, alpha: 0, duration: 120, onComplete: () => root.destroy() });
@@ -17,7 +26,9 @@ export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMo
   dim.on('pointerup', close);
   const lines = specLines(part);
   const cw = 300;
-  const ch = 150 + lines.length * 20 + 64;
+  // 본문 높이를 실제로 재서 카드 크기를 정함 (줄 수가 많아도 겹치지 않게)
+  const body = text(scene, -cw / 2 + 22, 0, lines.map((l) => '· ' + l).join('\n'), { size: 13, lineSpacing: 6, wrap: cw - 40 });
+  const ch = 146 + body.height + 12 + 18 + 74;
   const cx = W / 2, cy = H / 2;
   const g = scene.add.graphics();
   roundRect(g, -cw / 2, -ch / 2, cw, ch, 18, 0xffffff);
@@ -25,13 +36,18 @@ export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMo
   const iconBg = scene.add.graphics();
   roundRect(iconBg, -44, -ch / 2 + 10, 88, 80, 14, 0xf3ede2);
   const title = text(scene, 0, -ch / 2 + 98, part.name, { size: 16, bold: true, align: 'center', wrap: cw - 30 }).setOrigin(0.5, 0);
-  const sub = text(scene, 0, -ch / 2 + 122, `${CATEGORY_LABEL[part.category]} · ${'★'.repeat(part.tier)}${'☆'.repeat(5 - part.tier)}`, { size: 12, color: COLOR.sub, align: 'center' }).setOrigin(0.5, 0);
-  const body = text(scene, -cw / 2 + 22, -ch / 2 + 146, lines.map((l) => '· ' + l).join('\n'), { size: 13, lineSpacing: 6, wrap: cw - 40 });
-  const priceY = ch / 2 - 92;
+  const stockStr = info.stock !== undefined && Number.isFinite(info.stock) ? ` · 재고 ${info.stock}개` : '';
+  const sub = text(scene, 0, -ch / 2 + 122, `${CATEGORY_LABEL[part.category]} · ${'★'.repeat(part.tier)}${'☆'.repeat(5 - part.tier)}${stockStr}`, { size: 12, color: info.stock === 0 ? COLOR.bad : COLOR.sub, align: 'center' }).setOrigin(0.5, 0);
+  body.setY(-ch / 2 + 146);
+  const priceY = -ch / 2 + 146 + body.height + 12;
   const price = text(scene, -cw / 2 + 22, priceY, `시장가 ${formatWon(part.msrp)}  ·  도매가 ${formatWon(part.cost)}`, { size: 12, bold: true, color: COLOR.accentDark });
-  const label = { add: '조립대에 담기', remove: '조립대에서 빼기', locked: '손님 부품이라 못 바꿔요', equipped: '이미 담겨 있어요' }[mode];
-  const enabled = mode === 'add' || mode === 'remove';
-  const btn = new Button(scene, 0, ch / 2 - 36, { w: cw - 40, h: 46, label, fill: mode === 'remove' ? COLOR.bad : COLOR.accent }, () => { onAction(); close(); });
+  const label = {
+    add: '조립대에 담기', remove: '조립대에서 빼기', locked: '손님 부품이라 못 바꿔요', equipped: '이미 담겨 있어요',
+    quick: info.canQuick === false ? `돈이 모자라요 (퀵 ${formatWon(info.quickPrice ?? 0)})` : `⚡ 퀵 주문 ${formatWon(info.quickPrice ?? 0)} → 바로 담기`,
+  }[mode];
+  const enabled = mode === 'add' || mode === 'remove' || (mode === 'quick' && info.canQuick !== false);
+  const fill = mode === 'remove' ? COLOR.bad : mode === 'quick' ? COLOR.warn : COLOR.accent;
+  const btn = new Button(scene, 0, ch / 2 - 36, { w: cw - 40, h: 46, label, fill, size: mode === 'quick' ? 14 : 15 }, () => { onAction(); close(); });
   btn.setEnabled(enabled);
   const card = scene.add.container(cx, cy, [g, iconBg, icon, title, sub, body, price, btn]);
   card.setSize(cw, ch).setInteractive(); // 카드 탭은 닫히지 않게

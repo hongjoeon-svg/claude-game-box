@@ -1,7 +1,7 @@
 // 가게 화면: 손님 입장(대화) → 조립 → 전원 → 가격 → 결과 → 다음 손님
 import Phaser from 'phaser';
 import {
-  CATEGORIES, formatWon, solveCheapest, unlockedFilter, needsCooler, needsDedicatedGpu,
+  CATEGORIES, LAST_CALL, formatClock, formatWon, solveCheapest, unlockedFilter, unlocksBetween, needsCooler, needsDedicatedGpu,
   type Catalog, type Category, type Part, type ShopSession, type Visit,
 } from '../../core';
 import { COLOR, H, W, ZOOM, measureSafeArea, type SafeArea } from '../config';
@@ -12,7 +12,7 @@ import { Memo, StatsStrip } from '../views/Memo';
 import { BootOverlay } from '../views/BootOverlay';
 import { PriceSheet, showResult } from '../views/SaleViews';
 import { showDialogueReplay, showPartPopup, toast } from '../views/Popups';
-import { Button, bubble, roundRect, text } from '../ui';
+import { Button, bubble, dimmer, roundRect, text } from '../ui';
 
 const PAD = 12;
 
@@ -23,7 +23,7 @@ export class ShopScene extends Phaser.Scene {
   private safe: SafeArea = { top: 0, bottom: 0 };
   private forcedArchetype?: string;
 
-  private hud!: { money: Phaser.GameObjects.Text; rep: Phaser.GameObjects.Text; served: Phaser.GameObjects.Text };
+  private hud!: { money: Phaser.GameObjects.Text; rep: Phaser.GameObjects.Text; clock: Phaser.GameObjects.Text };
   private layer!: Phaser.GameObjects.Container; // 현재 모드 화면 (대화 or 조립)
   private board?: Board;
   private shelf?: Shelf;
@@ -48,6 +48,9 @@ export class ShopScene extends Phaser.Scene {
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onDragMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onDragEnd(p));
+    // 씬 재시작 시 이전 화면 정리
+    this.events.once('shutdown', () => { this.clearLayer(); this.drag = undefined; });
+    this.cameras.main.fadeIn(220, 243, 235, 221);
 
     // 개발용 훅 (Playwright 테스트·디버깅)
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__shop = this;
@@ -91,9 +94,12 @@ export class ShopScene extends Phaser.Scene {
     roundRect(g, PAD, y, W - PAD * 2, 34, 17, 0xffffff, COLOR.panelLine, 1, 0.95);
     this.hud = {
       money: text(this, PAD + 14, y + 8, '', { size: 14, bold: true }).setDepth(301),
-      rep: text(this, W / 2 + 10, y + 8, '', { size: 14, bold: true }).setDepth(301).setOrigin(0.5, 0),
-      served: text(this, W - PAD - 14, y + 9, '', { size: 12, color: COLOR.sub }).setDepth(301).setOrigin(1, 0),
+      rep: text(this, W / 2 + 4, y + 8, '', { size: 14, bold: true }).setDepth(301).setOrigin(0.5, 0),
+      clock: text(this, W - PAD - 14, y + 8, '', { size: 14, bold: true }).setDepth(301).setOrigin(1, 0),
     };
+    // 시계를 누르면 일찍 마감
+    const zone = this.add.zone(W - PAD - 120, y, 120, 34).setOrigin(0).setDepth(302).setInteractive({ useHandCursor: true });
+    zone.on('pointerup', () => this.confirmEarlyClose());
     this.updateHud();
   }
 
@@ -101,15 +107,59 @@ export class ShopScene extends Phaser.Scene {
     const s = this.session.state;
     this.hud.money.setText(`💰 ${formatWon(s.money)}`);
     this.hud.rep.setText(`⭐ 평판 ${s.reputation}`);
-    this.hud.served.setText(`손님 ${s.served}명`);
+    const late = s.minute >= LAST_CALL;
+    this.hud.clock.setText(`D${s.day} 🕒 ${formatClock(s.minute)}`).setColor(late ? '#d4483b' : '#2b2a28');
+  }
+
+  private confirmEarlyClose() {
+    if (this.drag || this.children.getByName('closeConfirm')) return;
+    const root = this.add.container(0, 0).setDepth(600).setName('closeConfirm');
+    const dim = dimmer(this, 0.5);
+    dim.on('pointerup', () => root.destroy());
+    const g = this.add.graphics();
+    roundRect(g, 30, H / 2 - 110, W - 60, 220, 18, 0xffffff);
+    const midVisit = this.visit.phase !== 'done';
+    root.add([dim, g,
+      text(this, W / 2, H / 2 - 86, '🌙 오늘 영업을 마칠까요?', { size: 18, bold: true }).setOrigin(0.5, 0),
+      text(this, W / 2, H / 2 - 50, midVisit ? '지금 손님은 그냥 돌려보내요.\n(평판 변화 없음)' : '정산과 도매 주문으로 넘어가요.', { size: 13, color: COLOR.sub, align: 'center' }).setOrigin(0.5, 0),
+      new Button(this, W / 2 - 66, H / 2 + 60, { w: 118, h: 48, label: '계속 영업', fill: 0xece6da, color: COLOR.ink, size: 14 }, () => root.destroy()),
+      new Button(this, W / 2 + 66, H / 2 + 60, { w: 118, h: 48, label: '마감하기', fill: COLOR.ink, size: 14 }, () => { root.destroy(); this.endDay(); }),
+    ]);
+  }
+
+  /** 영업 종료 → 정산 화면 */
+  private endDay() {
+    if (this.session.state.phase !== 'open') return;
+    this.clearLayer();
+    const summary = this.session.closeDay();
+    this.cameras.main.fadeOut(260, 29, 27, 24);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('office', { mode: 'settlement', summary }));
   }
 
   // ── 1. 손님 입장 + 대화 ──────────────────────────────────────
 
   private startVisit() {
+    if (!this.session.canAcceptCustomer()) {
+      this.showClosingTime();
+      return;
+    }
     this.visit = this.session.nextVisit(this.forcedArchetype);
     this.forcedArchetype = undefined;
+    this.updateHud();
     this.showTalk();
+  }
+
+  /** 18:30이 지나면 더 이상 손님이 오지 않음 */
+  private showClosingTime() {
+    this.clearLayer();
+    const g = this.add.graphics();
+    g.fillStyle(0x1d1b18, 0.35).fillRect(0, 0, W, H);
+    roundRect(g, 40, H / 2 - 90, W - 80, 180, 18, 0xffffff);
+    this.layer.add([g,
+      text(this, W / 2, H / 2 - 64, '🌆 영업 종료 시간', { size: 20, bold: true }).setOrigin(0.5, 0),
+      text(this, W / 2, H / 2 - 28, '오늘은 손님이 더 오지 않아요.\n셔터 내리고 정산해 볼까요?', { size: 13, color: COLOR.sub, align: 'center' }).setOrigin(0.5, 0),
+      new Button(this, W / 2, H / 2 + 52, { w: W - 120, h: 50, label: '마감 정산하기 →', size: 16 }, () => this.endDay()),
+    ]);
   }
 
   private clearLayer() {
@@ -191,9 +241,26 @@ export class ShopScene extends Phaser.Scene {
     const y = H - this.safe.bottom - 50;
     const memo = new Memo(this, this.cat, this.visit.request, PAD, 618, W - PAD * 2, () => this.replayDialogue());
     this.layer.add(memo.root);
-    const btn = new Button(this, W / 2, y, { w: W - PAD * 2, h: 54, label: '견적 짜러 가기 🔧', size: 17 }, () => this.showAssembly());
-    this.layer.add(btn);
-    this.tweens.add({ targets: [btn, memo.root], alpha: { from: 0, to: 1 }, duration: 200 });
+    const sideW = 96;
+    const decline = new Button(this, PAD + sideW / 2, y, { w: sideW, h: 54, label: '돌려보내기', fill: 0xe7e0d2, color: COLOR.ink, size: 13 }, () => this.declineVisit());
+    const btn = new Button(this, PAD + sideW + 8 + (W - PAD * 2 - sideW - 8) / 2, y, { w: W - PAD * 2 - sideW - 8, h: 54, label: '견적 짜러 가기 🔧', size: 17 }, () => this.showAssembly());
+    this.layer.add([decline, btn]);
+    this.tweens.add({ targets: [btn, decline, memo.root], alpha: { from: 0, to: 1 }, duration: 200 });
+  }
+
+  /** 손님을 정중히 돌려보냄 → 다음 손님 */
+  private declineVisit() {
+    this.session.declineVisit(this.visit);
+    this.visit.phase = 'done';
+    this.updateHud();
+    toast(this, '“죄송해요, 지금은 어렵겠어요…” 손님이 돌아갔어요', H / 2);
+    const token = ++this.screenToken;
+    this.cameras.main.fadeOut(300, 243, 235, 221);
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      if (token !== this.screenToken) return;
+      this.startVisit();
+      this.cameras.main.fadeIn(220, 243, 235, 221);
+    });
   }
 
   private replayDialogue() {
@@ -310,23 +377,32 @@ export class ShopScene extends Phaser.Scene {
     const b = this.visit.build;
     const filled = new Set(CATEGORIES.filter((k) => b[k]));
     const inUse = new Set(Object.values(b).filter(Boolean).map((p) => (p as Part).id));
-    this.shelf.setParts(this.visit.shelf(c), filled, inUse, resetScroll);
+    this.shelf.setParts(this.visit.shelf(c), filled, inUse, resetScroll, (p) => this.visit.stockOf(p));
   }
 
   private openPartPopup(part: Part) {
     const inBuild = this.visit.build[part.category]?.id === part.id;
     const locked = this.visit.isLocked(part.category);
-    const mode = locked ? 'locked' : inBuild ? 'remove' : 'add';
+    const stock = this.visit.stockOf(part);
+    const out = !inBuild && stock < 1;
+    const mode = locked ? 'locked' : inBuild ? 'remove' : out ? 'quick' : 'add';
+    const quickPrice = this.session.quickOrderCost(part, 1);
     showPartPopup(this, part, mode, () => {
       if (mode === 'add') this.placePart(part);
-      else if (mode === 'remove') { this.visit.remove(part.category); this.refreshAll(false); }
-    });
+      else if (mode === 'quick') {
+        if (this.session.quickOrder(part, 1)) {
+          toast(this, `⚡ 퀵 기사님 도착! (${formatWon(quickPrice)}, 20분)`, 140, COLOR.warn);
+          this.updateHud();
+          this.placePart(part);
+        }
+      } else if (mode === 'remove') { this.visit.remove(part.category); this.refreshAll(false); }
+    }, { stock, quickPrice, canQuick: this.session.state.money >= quickPrice });
   }
 
   private placePart(part: Part) {
     const r = this.visit.place(part);
     if (!r.ok) {
-      toast(this, '손님 PC에 있던 부품은 바꿀 수 없어요', 140, COLOR.bad);
+      toast(this, r.reason === 'out_of_stock' ? '재고가 없어요. 카드를 탭하면 퀵 주문할 수 있어요' : '손님 PC에 있던 부품은 바꿀 수 없어요', 140, COLOR.bad);
       return false;
     }
     this.board!.pop(part.category);
@@ -384,6 +460,8 @@ export class ShopScene extends Phaser.Scene {
 
   private powerOn() {
     const result = this.visit.powerOn();
+    this.session.recordPowerOn(result.ok);
+    this.updateHud();
     if (!result.ok) {
       const cats = [...new Set(result.issues.filter((i) => i.severity === 'fatal').flatMap((i) => i.categories))];
       if (result.bootFail === 'wont_fit') this.board?.shake();
@@ -398,6 +476,8 @@ export class ShopScene extends Phaser.Scene {
   // ── 4. 가격 ──────────────────────────────────────────────────
 
   private showPricing() {
+    const short = this.visit.stockShortage();
+    if (short.length) { this.showShortage(); return; }
     const sheet = new PriceSheet(this, this.cat, this.visit, this.safe.bottom, {
       onBack: () => { sheet.root.destroy(); this.visit.backToAssembly(); },
       onOffer: (price) => {
@@ -413,12 +493,62 @@ export class ShopScene extends Phaser.Scene {
     });
   }
 
+  /** 대량 주문 등으로 재고가 모자랄 때: 퀵 주문으로 채우거나 수정 */
+  private showShortage() {
+    const short = this.visit.stockShortage();
+    const qty = this.visit.request.quantity;
+    const total = short.reduce((s, x) => s + this.session.quickOrderCost(x.part, x.need - x.have), 0);
+    const canPay = this.session.state.money >= total;
+    const root = this.add.container(0, 0).setDepth(420);
+    const h = 180 + short.length * 24;
+    const top = H / 2 - h / 2;
+    const g = this.add.graphics();
+    roundRect(g, 24, top, W - 48, h, 18, 0xffffff);
+    root.add([dimmer(this, 0.5), g,
+      text(this, W / 2, top + 18, `📦 재고가 모자라요 (${qty}대 주문)`, { size: 17, bold: true }).setOrigin(0.5, 0),
+    ]);
+    short.forEach((x, i) => {
+      const y = top + 54 + i * 24;
+      root.add(text(this, 44, y, x.part.name, { size: 13 }));
+      root.add(text(this, W - 44, y, `${x.have}/${x.need}개`, { size: 13, bold: true, color: COLOR.bad }).setOrigin(1, 0));
+    });
+    const by = top + h - 44;
+    root.add(text(this, W / 2, by - 50, canPay ? `퀵 주문하면 바로 받아요: ${formatWon(total)}` : `퀵 주문 ${formatWon(total)} — 돈이 모자라요`, { size: 12.5, color: canPay ? COLOR.sub : COLOR.bad }).setOrigin(0.5, 0));
+    const bw = (W - 48 - 32 - 16) / 3;
+    root.add(new Button(this, 40 + bw / 2, by, { w: bw, h: 48, label: '← 수정', fill: 0xece6da, color: COLOR.ink, size: 13 }, () => {
+      root.destroy();
+      this.visit.backToAssembly();
+    }));
+    root.add(new Button(this, 40 + bw * 1.5 + 8, by, { w: bw, h: 48, label: '돌려보내기', fill: 0xece6da, color: COLOR.ink, size: 13 }, () => {
+      root.destroy();
+      this.declineVisit();
+    }));
+    const ok = new Button(this, 40 + bw * 2.5 + 16, by, { w: bw, h: 48, label: '⚡ 퀵 주문', fill: COLOR.warn, size: 14 }, () => {
+      for (const x of short) this.session.quickOrder(x.part, x.need - x.have);
+      root.destroy();
+      this.updateHud();
+      this.refreshShelf(false);
+      this.showPricing();
+    });
+    ok.setEnabled(canPay);
+    root.add(ok);
+  }
+
   // ── 5. 결과 ──────────────────────────────────────────────────
 
   private showSaleResult() {
     const r = this.visit.result!;
-    const totals = this.session.apply(r);
+    const repBefore = this.session.state.reputation;
+    const totals = this.session.completeVisit(r, this.visit);
     this.updateHud();
+    const unlocked = unlocksBetween(this.cat, repBefore, totals.reputation);
+    if (unlocked.tiers.length || unlocked.archetypes.length) {
+      const msg = unlocked.tiers.length
+        ? `🔓 ${unlocked.tiers.join('·')}티어 부품 해금! 마감 후 도매로 들여오세요`
+        : `🔓 새 손님 해금: ${unlocked.archetypes.map((a) => a.name).join(', ')}`;
+      this.time.delayedCall(1800, () => toast(this, msg, this.safe.top + 70, COLOR.accentDark));
+    }
+    const nextLabel = this.session.canAcceptCustomer() ? '다음 손님 받기 →' : '영업 종료 →';
     showResult(this, this.cat, this.visit, r, totals, this.safe.top, () => {
       // 손님 퇴장 → 다음 손님
       this.cameras.main.fadeOut(180, 243, 235, 221);
@@ -426,7 +556,7 @@ export class ShopScene extends Phaser.Scene {
         this.startVisit();
         this.cameras.main.fadeIn(220, 243, 235, 221);
       });
-    });
+    }, nextLabel);
   }
 
   // ── 개발용 ───────────────────────────────────────────────────

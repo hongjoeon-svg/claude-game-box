@@ -136,6 +136,18 @@ describe('하루 사이클', () => {
     expect(s.state.today.quickExtra).toBeGreaterThan(0);
   });
 
+  it('손님을 돌려보내면 평판·돈 변화 없이 손님 수만 늘어난다', () => {
+    const s = new ShopSession(cat);
+    s.startDay();
+    const v = s.nextVisit('office_bulk');
+    const before = { ...s.state };
+    s.declineVisit(v);
+    expect(s.state.money).toBe(before.money);
+    expect(s.state.reputation).toBe(before.reputation);
+    expect(s.state.today.served).toBe(1);
+    expect(s.state.today.sales[0].outcome).toBe('declined');
+  });
+
   it('손님을 받을수록 시계가 흐르고, 마감 시간이 지나면 손님이 안 온다', () => {
     const s = new ShopSession(cat);
     s.startDay();

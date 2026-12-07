@@ -126,7 +126,7 @@ export class PriceSheet {
 /** 판매 결과: 손님 반응, 별점, 정산 */
 export function showResult(
   scene: Phaser.Scene, cat: Catalog, visit: Visit, r: SaleResult, totals: { money: number; reputation: number },
-  safeTop: number, onNext: () => void,
+  safeTop: number, onNext: () => void, nextLabel = '다음 손님 받기 →',
 ) {
   const root = scene.add.container(0, 0).setDepth(450);
   root.add(dimmer(scene, 0.78));
@@ -187,7 +187,7 @@ export function showResult(
   rowT(sy + 42, '이익', `${r.profit >= 0 ? '+' : ''}${formatWon(r.profit)}`, r.profit > 0 ? COLOR.ok : COLOR.sub);
   rowT(sy + 70, '평판', `${r.repDelta >= 0 ? '+' : ''}${r.repDelta}  (현재 ${totals.reputation})`, r.repDelta > 0 ? COLOR.ok : r.repDelta < 0 ? COLOR.bad : COLOR.sub);
 
-  const btn = new Button(scene, W / 2, sy + 140, { w: W - 48, h: 54, label: '다음 손님 받기 →', size: 16 }, () => {
+  const btn = new Button(scene, W / 2, sy + 140, { w: W - 48, h: 54, label: nextLabel, size: 16 }, () => {
     root.destroy();
     onNext();
   });

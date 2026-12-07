@@ -22,7 +22,7 @@ export const STARTING_MONEY = 1_000_000;
 
 export interface SaleRecord {
   archetypeId: string;
-  outcome: SaleResult['outcome'];
+  outcome: SaleResult['outcome'] | 'declined';
   stars: number;
   revenue: number;
   profit: number;
@@ -251,6 +251,15 @@ export class ShopSession {
     s.reputation = Math.max(0, s.reputation + result.repDelta);
     this.tick(TIME_COST.saleWrapUp);
     return { money: s.money, reputation: s.reputation };
+  }
+
+  /** 손님을 정중히 돌려보냄 (재고·돈 부족 등). 평판 변화 없음, 시간만 씀 */
+  declineVisit(visit: Visit): void {
+    const s = this.state;
+    s.served++;
+    s.today.served++;
+    s.today.sales.push({ archetypeId: visit.request.archetypeId, outcome: 'declined', stars: 0, revenue: 0, profit: 0 });
+    this.tick(5);
   }
 
   /** 하위 호환 (2단계 API) */
