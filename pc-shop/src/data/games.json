@@ -1,0 +1,10 @@
+[
+  { "id": "rift",    "name": "전설의 협곡",    "short": "협곡",   "genre": "AOS",       "gpuWeight": 0.40, "thresholds": [10, 20, 30, 42] },
+  { "id": "royale",  "name": "배틀로얄 X",     "short": "배로",   "genre": "배틀로얄",  "gpuWeight": 0.65, "thresholds": [25, 38, 52, 68] },
+  { "id": "spike",   "name": "스파이크 5v5",   "short": "스파이크", "genre": "FPS",     "gpuWeight": 0.35, "thresholds": [12, 22, 32, 45] },
+  { "id": "kickoff", "name": "킥오프 27",      "short": "킥오프", "genre": "축구",      "gpuWeight": 0.55, "thresholds": [20, 32, 45, 60] },
+  { "id": "cyber",   "name": "네온시티 2099",  "short": "네온시티", "genre": "오픈월드", "gpuWeight": 0.80, "thresholds": [35, 50, 65, 82] },
+  { "id": "fantasy", "name": "환상대륙",       "short": "환대",   "genre": "오픈월드 RPG", "gpuWeight": 0.60, "thresholds": [22, 35, 48, 62] },
+  { "id": "blocks",  "name": "블록 크래프트",  "short": "블크",   "genre": "샌드박스",  "gpuWeight": 0.30, "thresholds": [12, 22, 35, 50] },
+  { "id": "maple",   "name": "단풍 월드",      "short": "단풍",   "genre": "MMORPG",    "gpuWeight": 0.20, "thresholds": [8, 15, 25, 35] }
+]

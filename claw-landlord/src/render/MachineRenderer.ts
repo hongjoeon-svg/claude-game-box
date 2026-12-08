@@ -3,7 +3,7 @@
 //  지금은 도형 플레이스홀더. 나중에 이미지로 바꿀 때 이 파일만 고치면 됩니다.
 // =====================================================================
 import { CONFIG } from '../config';
-import type { Machine } from '../game/Machine';
+import type { Machine, Doll } from '../game/Machine';
 import type { Effects } from '../fx/Effects';
 import { drawDoll, roundRect, circle } from './drawDoll';
 
@@ -128,7 +128,7 @@ export class MachineRenderer {
         held.push(d);
         continue;
       }
-      this.drawDollBody(ctx, d.body.position.x, d.body.position.y, d.body.angle, d.def);
+      this.drawDollBody(ctx, d);
     }
 
     // ---------- 레일 · 대차 · 줄 ----------
@@ -147,7 +147,7 @@ export class MachineRenderer {
     // 줄 (흔들림 따라 살짝 휨)
     const hx = m.headX;
     const hy = m.headY;
-    const c = CONFIG.claw;
+    const c = m.dims;
     ctx.strokeStyle = '#d9d9e8';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -156,7 +156,7 @@ export class MachineRenderer {
     ctx.stroke();
 
     // 잡힌 인형은 집게발 뒤에
-    for (const d of held) this.drawDollBody(ctx, d.body.position.x, d.body.position.y, d.body.angle, d.def);
+    for (const d of held) this.drawDollBody(ctx, d);
 
     // ---------- 집게 ----------
     this.drawClaw(ctx, m);
@@ -193,16 +193,54 @@ export class MachineRenderer {
     ctx.fillText('FREE PLAY', this.viewW / 2, this.viewH - FRAME.bottom + 20);
   }
 
-  private drawDollBody(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, def: Parameters<typeof drawDoll>[1]): void {
+  /** 인형 하나 (등급 오라 포함) */
+  private drawDollBody(ctx: CanvasRenderingContext2D, d: Doll): void {
+    const { x, y } = d.body.position;
+    const r = d.radius;
+    if (d.grade !== 'common') {
+      // 희귀: 하늘·보라 빛,  전설: 금빛 + 반짝이
+      const legend = d.grade === 'legend';
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * (legend ? 5 : 3) + d.uid);
+      const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * (legend ? 1.9 : 1.6));
+      glow.addColorStop(0, legend ? `rgba(255,214,64,${0.75 * pulse})` : `rgba(120,200,255,${0.6 * pulse})`);
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      circle(ctx, x, y, r * (legend ? 1.9 : 1.6));
+      ctx.fill();
+    }
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(angle);
-    drawDoll(ctx, def);
+    ctx.rotate(d.body.angle);
+    drawDoll(ctx, d.def);
+    if (d.grade === 'legend') drawCrown(ctx, -d.def.size * (d.def.shape === 'box' ? d.def.aspect ?? 1 : 1));
     ctx.restore();
+    if (d.grade !== 'common') {
+      // 등급 배지 (회전과 무관하게 오른쪽 위)
+      const legend = d.grade === 'legend';
+      ctx.font = `900 ${legend ? 14 : 12}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = legend ? '#ffe14d' : '#9fe3ff';
+      ctx.strokeStyle = 'rgba(40,20,50,0.9)';
+      ctx.lineWidth = 3;
+      const bx = x + r * 0.8;
+      const by = y - r * 0.8;
+      ctx.strokeText('★', bx, by);
+      ctx.fillText('★', bx, by);
+      if (legend) {
+        // 주변 반짝이
+        for (let i = 0; i < 3; i++) {
+          const a = this.time * 1.6 + i * 2.1 + d.uid;
+          const tw = Math.max(0, Math.sin(this.time * 6 + i * 1.7));
+          ctx.fillStyle = `rgba(255,250,200,${tw})`;
+          sparkle(ctx, x + Math.cos(a) * r * 1.35, y + Math.sin(a) * r * 1.2, 3 + tw * 2);
+        }
+      }
+    }
   }
 
   private drawClaw(ctx: CanvasRenderingContext2D, m: Machine): void {
-    const c = CONFIG.claw;
+    const c = m.dims;
     const jitter = m.wobbleAmount * Math.sin(this.time * 55) * 1.2;
     const hx = m.headX + jitter;
     const hy = m.headY;
@@ -290,4 +328,36 @@ export class MachineRenderer {
     }
     ctx.textAlign = 'center';
   }
+}
+
+/** 전설 인형 왕관 (인형 머리 위, 회전 좌표계) */
+function drawCrown(ctx: CanvasRenderingContext2D, topY: number): void {
+  const y = topY - 4;
+  ctx.fillStyle = '#ffd23f';
+  ctx.strokeStyle = '#a86a00';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-10, y + 4);
+  ctx.lineTo(-11, y - 6);
+  ctx.lineTo(-5, y - 1);
+  ctx.lineTo(0, y - 9);
+  ctx.lineTo(5, y - 1);
+  ctx.lineTo(11, y - 6);
+  ctx.lineTo(10, y + 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ff5d8f';
+  circle(ctx, 0, y - 1, 1.8);
+  ctx.fill();
+}
+
+function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
 }

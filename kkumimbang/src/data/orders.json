@@ -1,0 +1,503 @@
+[
+ {
+  "id": "pink_heart_bear",
+  "text": "분홍 계열로, 하트 3개 이상! 곰돌이 하나는 꼭 넣어주세요",
+  "need": [
+   "basic"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "color",
+    "family": "pink",
+    "min": 0.5
+   },
+   {
+    "type": "tag",
+    "tag": "heart",
+    "min": 3
+   },
+   {
+    "type": "sticker",
+    "id": "bear",
+    "min": 1
+   }
+  ],
+  "customer": "bunny"
+ },
+ {
+  "id": "yellow_stars",
+  "text": "별이 반짝반짝~ 별 4개 이상, 노란색 위주로 부탁해요",
+  "need": [
+   "basic"
+  ],
+  "reward": 35,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "star",
+    "min": 4
+   },
+   {
+    "type": "color",
+    "family": "yellow",
+    "min": 0.5
+   }
+  ],
+  "customer": "duck"
+ },
+ {
+  "id": "cat_bear_friends",
+  "text": "고양이랑 곰돌이가 사이좋게 같이 있는 케이스요!",
+  "need": [
+   "basic"
+  ],
+  "reward": 30,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "cat",
+    "min": 1
+   },
+   {
+    "type": "sticker",
+    "id": "bear",
+    "min": 1
+   }
+  ],
+  "customer": "cat"
+ },
+ {
+  "id": "simple",
+  "text": "저는 심플한 게 좋아요. 스티커 3개 이하, 빈 공간 넉넉히!",
+  "need": [
+   "basic"
+  ],
+  "reward": 30,
+  "rules": [
+   {
+    "type": "count",
+    "min": 1,
+    "max": 3
+   },
+   {
+    "type": "coverage",
+    "max": 0.18
+   }
+  ],
+  "customer": "penguin"
+ },
+ {
+  "id": "flower_full",
+  "text": "꽃밭처럼 꽉꽉 채워주세요! 꽃은 3개 이상이요",
+  "need": [
+   "basic"
+  ],
+  "reward": 45,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "flower",
+    "min": 3
+   },
+   {
+    "type": "coverage",
+    "min": 0.35
+   }
+  ],
+  "customer": "bear"
+ },
+ {
+  "id": "sky_clouds",
+  "text": "하늘색 케이스에 몽글몽글 구름 2개 이상!",
+  "need": [
+   "basic"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "case",
+    "family": "blue"
+   },
+   {
+    "type": "tag",
+    "tag": "sky",
+    "min": 2
+   }
+  ],
+  "customer": "puppy"
+ },
+ {
+  "id": "animal_party",
+  "text": "동물 친구들 4마리 이상 모아주세요~",
+  "need": [
+   "basic"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "animal",
+    "min": 4
+   }
+  ],
+  "customer": "puppy"
+ },
+ {
+  "id": "purple_hearts",
+  "text": "보라색 위주로 은은하게, 하트도 2개 넣어주세요",
+  "need": [
+   "basic"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "color",
+    "family": "purple",
+    "min": 0.4
+   },
+   {
+    "type": "tag",
+    "tag": "heart",
+    "min": 2
+   }
+  ],
+  "customer": "cat"
+ },
+ {
+  "id": "no_heart",
+  "text": "하트는 빼주세요! 별이랑 구름만 있으면 돼요",
+  "need": [
+   "basic"
+  ],
+  "reward": 35,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "heart",
+    "max": 0
+   },
+   {
+    "type": "tag",
+    "tag": "star",
+    "min": 1
+   },
+   {
+    "type": "tag",
+    "tag": "sky",
+    "min": 1
+   }
+  ],
+  "customer": "penguin"
+ },
+ {
+  "id": "white_cats",
+  "text": "하얀 케이스에 고양이 2마리!",
+  "need": [
+   "basic"
+  ],
+  "reward": 35,
+  "rules": [
+   {
+    "type": "case",
+    "family": "mono"
+   },
+   {
+    "type": "sticker",
+    "id": "cat",
+    "min": 2
+   }
+  ],
+  "customer": "cat"
+ },
+ {
+  "id": "pink_hearts5",
+  "text": "딸기우유 같은 분홍 케이스에 하트 가~득 (5개 이상)",
+  "need": [
+   "basic"
+  ],
+  "reward": 50,
+  "rules": [
+   {
+    "type": "case",
+    "family": "pink"
+   },
+   {
+    "type": "tag",
+    "tag": "heart",
+    "min": 5
+   }
+  ],
+  "customer": "bunny"
+ },
+ {
+  "id": "coat_stars",
+  "text": "반짝이는 게 좋아요! 별 3개 넣고 코팅 꼭 해주세요",
+  "need": [
+   "basic"
+  ],
+  "reward": 45,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "star",
+    "min": 3
+   },
+   {
+    "type": "coated"
+   }
+  ],
+  "customer": "duck"
+ },
+ {
+  "id": "fruit_basket",
+  "text": "과일 바구니 느낌으로! 과일 4개 이상",
+  "need": [
+   "fruit"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "fruit",
+    "min": 4
+   }
+  ],
+  "customer": "bear"
+ },
+ {
+  "id": "lemon_fresh",
+  "text": "상큼하게~ 레몬 2개 이상, 노란 계열 위주로요",
+  "need": [
+   "fruit"
+  ],
+  "reward": 45,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "lemon",
+    "min": 2
+   },
+   {
+    "type": "color",
+    "family": "yellow",
+    "min": 0.5
+   }
+  ],
+  "customer": "duck"
+ },
+ {
+  "id": "berry_pink",
+  "text": "딸기랑 체리로 분홍분홍하게 해주세요!",
+  "need": [
+   "fruit"
+  ],
+  "reward": 50,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "strawberry",
+    "min": 1
+   },
+   {
+    "type": "sticker",
+    "id": "cherry",
+    "min": 1
+   },
+   {
+    "type": "color",
+    "family": "pink",
+    "min": 0.6
+   }
+  ],
+  "customer": "bunny"
+ },
+ {
+  "id": "ribbon_love",
+  "text": "리본 하나 크게 붙이고, 하트도 2개 이상!",
+  "need": [
+   "lovely"
+  ],
+  "reward": 45,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "ribbon",
+    "min": 1
+   },
+   {
+    "type": "tag",
+    "tag": "heart",
+    "min": 2
+   }
+  ],
+  "customer": "bunny"
+ },
+ {
+  "id": "lucky",
+  "text": "행운이 필요해요… 네잎클로버 3개 이상!",
+  "need": [
+   "lovely"
+  ],
+  "reward": 40,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "clover",
+    "min": 3
+   }
+  ],
+  "customer": "puppy"
+ },
+ {
+  "id": "rainbow_sky",
+  "text": "무지개랑 구름으로 하늘하늘하게, 파란 계열 위주요",
+  "need": [
+   "lovely"
+  ],
+  "reward": 50,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "rainbow",
+    "min": 1
+   },
+   {
+    "type": "tag",
+    "tag": "sky",
+    "min": 2
+   },
+   {
+    "type": "color",
+    "family": "blue",
+    "min": 0.5
+   }
+  ],
+  "customer": "penguin"
+ },
+ {
+  "id": "space",
+  "text": "밤하늘 우주 테마! 우주 스티커 4개 이상이요",
+  "need": [
+   "night"
+  ],
+  "reward": 50,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "space",
+    "min": 4
+   }
+  ],
+  "customer": "cat"
+ },
+ {
+  "id": "moon_stars",
+  "text": "달 하나에 별은 가득 (4개 이상)! 코팅도 해주시면 좋겠어요",
+  "need": [
+   "night"
+  ],
+  "reward": 55,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "moon",
+    "min": 1
+   },
+   {
+    "type": "tag",
+    "tag": "star",
+    "min": 4
+   },
+   {
+    "type": "coated"
+   }
+  ],
+  "customer": "bear"
+ },
+ {
+  "id": "zoo",
+  "text": "동물원 케이스! 서로 다른 동물 5종류 이상",
+  "need": [
+   "friends"
+  ],
+  "reward": 55,
+  "rules": [
+   {
+    "type": "variety",
+    "tag": "animal",
+    "min": 5
+   }
+  ],
+  "customer": "puppy"
+ },
+ {
+  "id": "pig_bunny",
+  "text": "아기돼지랑 토끼, 분홍 계열로 해주세요",
+  "need": [
+   "friends"
+  ],
+  "reward": 50,
+  "rules": [
+   {
+    "type": "sticker",
+    "id": "pig",
+    "min": 1
+   },
+   {
+    "type": "sticker",
+    "id": "bunny",
+    "min": 1
+   },
+   {
+    "type": "color",
+    "family": "pink",
+    "min": 0.4
+   }
+  ],
+  "customer": "bunny"
+ },
+ {
+  "id": "dessert",
+  "text": "달달한 디저트 4개 이상, 꽉 차게!",
+  "need": [
+   "dessert"
+  ],
+  "reward": 60,
+  "rules": [
+   {
+    "type": "tag",
+    "tag": "sweet",
+    "min": 4
+   },
+   {
+    "type": "coverage",
+    "min": 0.3
+   }
+  ],
+  "customer": "bear"
+ },
+ {
+  "id": "mint_choco",
+  "text": "민트색 케이스에 디저트 3개, 꼭 코팅해서요",
+  "need": [
+   "dessert"
+  ],
+  "reward": 60,
+  "rules": [
+   {
+    "type": "case",
+    "family": "mint"
+   },
+   {
+    "type": "tag",
+    "tag": "sweet",
+    "min": 3
+   },
+   {
+    "type": "coated"
+   }
+  ],
+  "customer": "penguin"
+ }
+]

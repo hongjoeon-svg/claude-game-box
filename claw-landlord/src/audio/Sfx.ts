@@ -126,6 +126,23 @@ class SfxEngine {
     [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.18, 'square', 0.13, undefined, i * 0.07));
     this.tone(1568, 0.4, 'triangle', 0.15, undefined, 0.38);
   }
+  rareWin(): void {
+    // 희귀: 반짝반짝 한 옥타브 더
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.14, undefined, 0.45 + i * 0.06));
+  }
+  legendWin(): void {
+    // 전설: 팡파레
+    [523, 523, 523, 698, 880, 1047].forEach((f, i) => this.tone(f, i < 3 ? 0.1 : 0.3, 'square', 0.13, undefined, 0.45 + i * 0.11));
+    this.tone(1397, 0.7, 'triangle', 0.16, undefined, 1.15);
+  }
+  buy(): void {
+    this.tone(880, 0.06, 'square', 0.12);
+    this.tone(1320, 0.12, 'square', 0.12, undefined, 0.05);
+    this.noise(0.05, 0.15, 3000, 0.02);
+  }
+  boost(): void {
+    [440, 660, 880, 1320].forEach((f, i) => this.tone(f, 0.12, 'sawtooth', 0.08, undefined, i * 0.05));
+  }
   coin(): void {
     this.tone(988, 0.07, 'square', 0.12);
     this.tone(1319, 0.22, 'square', 0.12, undefined, 0.06);

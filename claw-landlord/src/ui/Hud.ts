@@ -32,6 +32,11 @@ export class Hud {
     this.coinPill.classList.add('pop');
   }
 
+  /** 부스트 중이면 코인 칸에 ×2 표시 */
+  setBoost(active: boolean): void {
+    this.coinPill.classList.toggle('boosted', active);
+  }
+
   setCaught(n: number): void {
     this.caughtEl.textContent = format(n);
   }
