@@ -4,6 +4,8 @@ import { formatWon, levelDef, type SaveManager, type SessionState, type ShopSess
 import { COLOR, H, W, ZOOM, measureSafeArea } from '../config';
 import { customerImage, partIcon } from '../assets';
 import { Button, dimmer, roundRect, text } from '../ui';
+import { audio } from '../audio';
+import { settingsButton } from '../views/SettingsPanel';
 
 /** 저장된 상태에 맞는 화면으로 */
 export function resumeScene(scene: Phaser.Scene, s: ShopSession) {
@@ -68,6 +70,8 @@ export class TitleScene extends Phaser.Scene {
     } else {
       new Button(this, W / 2, by + 40, { w: W - 48, h: 60, label: '🔑 가게 열기', size: 19 }, () => go(makeSession()));
     }
+    settingsButton(this, W - 34, safe.top + 30);
+    audio.playBgm('title');
     this.cameras.main.fadeIn(300, 243, 235, 221);
   }
 

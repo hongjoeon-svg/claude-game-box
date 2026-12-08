@@ -5,6 +5,8 @@ import {
 } from '../core';
 import { COLOR, H, W, ZOOM } from './config';
 import { debounce, localStorageStore } from './storage';
+import { audio } from './audio';
+import { settings } from './settings';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { ShopScene } from './scenes/ShopScene';
@@ -48,6 +50,8 @@ async function start() {
     backgroundColor: COLOR.bg,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     input: { activePointers: 2 },
+    // 소리는 audio.ts 에서 직접 다룸 (AudioContext 하나만 쓰도록 Phaser 오디오는 끔)
+    audio: { noAudio: true },
     scene: [BootScene, TitleScene, OfficeScene, ShopScene],
     callbacks: {
       preBoot: (g) => {
@@ -58,6 +62,8 @@ async function start() {
         g.registry.set('forcedArchetype', q.get('cust') ?? undefined);
         g.registry.set('newSession', freshSession);
         if (devMode) g.registry.set('session', freshSession());
+        // 확인용 URL로 열면 튜토리얼은 끔 (?tut=1 이면 켬)
+        g.registry.set('tutorialOff', devMode && !q.has('tut'));
       },
     },
   });
@@ -76,9 +82,30 @@ async function start() {
   game.registry.events.on('changedata', attach);
   game.events.once('ready', attach);
   attach();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+  document.addEventListener('visibilitychange', () => {
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) saveNow();
+    audio.setPaused(hidden);
+  });
+  // iOS: 소리는 첫 터치 이후에만 켤 수 있음
+  const unlock = () => audio.unlock();
+  window.addEventListener('pointerdown', unlock, { capture: true });
+  window.addEventListener('touchend', unlock, { capture: true });
+  settings.onChange(() => audio.applyVolumes());
   window.addEventListener('pagehide', saveNow);
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__game = game;
+  // 실기기 성능 확인용: ?fps=1 이면 왼쪽 아래에 FPS·화면 오브젝트 수 표시
+  if (q.has('fps')) {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:9;font:11px/1.3 monospace;color:#0f0;background:rgba(0,0,0,.6);padding:2px 5px;border-radius:4px;pointer-events:none';
+    document.body.appendChild(el);
+    setInterval(() => {
+      const scenes = game.scene.getScenes(true);
+      const objs = scenes.reduce((n, sc) => n + sc.children.length, 0);
+      const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+      el.textContent = `${Math.round(game.loop.actualFps)}fps · obj ${objs}${mem ? ` · ${Math.round(mem.usedJSHeapSize / 1e6)}MB` : ''} · ${game.canvas.width}×${game.canvas.height}`;
+    }, 500);
+  }
 }
 
 void start();

@@ -9,6 +9,10 @@ import { decorImage, partIcon } from '../assets';
 import { SHORT_LABEL, keySpec } from '../format';
 import { Button, dimmer, roundRect, text } from '../ui';
 import { toast } from '../views/Popups';
+import { audio, sfx } from '../audio';
+import { tutorial } from '../views/Coach';
+import { settingsButton } from '../views/SettingsPanel';
+import { buzzLabel } from '../../core';
 
 export type OfficeMode =
   | { mode: 'morning' }
@@ -40,6 +44,7 @@ export class OfficeScene extends Phaser.Scene {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__office = this;
 
     this.cart = {};
+    audio.playBgm('office');
     const m = data?.mode ?? 'morning';
     if (m === 'settlement') this.showSettlement((data as { summary: DaySummary }).summary);
     else if (m === 'wholesale') this.showWholesale();
@@ -83,6 +88,8 @@ export class OfficeScene extends Phaser.Scene {
     const report: MorningReport = this.session.startDay();
     const s = this.session.state;
     let y = this.safe.top + 36;
+    sfx('morning');
+    this.layer.add(settingsButton(this, W - PAD - 20, this.safe.top + 30));
 
     this.t(W / 2, y, report.day === 1 ? '🎉 개업 첫날' : `☀️ ${report.day}일차 아침`, { size: 24, bold: true }).setOrigin(0.5, 0);
     y += 40;
@@ -93,6 +100,7 @@ export class OfficeScene extends Phaser.Scene {
     const delivered = Object.entries(report.delivered).filter(([, n]) => n > 0);
     const listH = Math.min(6, delivered.length) * 26 + (delivered.length > 6 ? 24 : 0);
     const boxH = 50 + (delivered.length ? listH : 22);
+    const deliveredR = { x: PAD, y, w: W - PAD * 2, h: boxH };
     this.card(PAD, y, W - PAD * 2, boxH);
     this.t(PAD + 16, y + 14, report.day === 1 ? '📦 개업 축하 기본 부품 입고' : '📦 오늘 아침 입고', { size: 15, bold: true });
     if (delivered.length) {
@@ -111,7 +119,9 @@ export class OfficeScene extends Phaser.Scene {
     y += boxH + 14;
 
     // 오늘의 특가
+    let dealR: { x: number; y: number; w: number; h: number } | undefined;
     if (report.deal) {
+      dealR = { x: PAD, y, w: W - PAD * 2, h: 84 };
       const p = this.cat.byId.get(report.deal.partId)!;
       this.card(PAD, y, W - PAD * 2, 84, 0xfff1d6);
       this.t(PAD + 16, y + 12, `🏷️ 오늘의 도매 특가  -${Math.round(report.deal.discount * 100)}%`, { size: 14, bold: true, color: 0xb5651d });
@@ -122,7 +132,7 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     // 가게 현황
-    this.card(PAD, y, W - PAD * 2, 104);
+    this.card(PAD, y, W - PAD * 2, 130);
     const row = (ry: number, a: string, b: string, color: number = COLOR.ink) => {
       this.t(PAD + 16, ry, a, { size: 13, color: COLOR.sub });
       this.t(W - PAD - 16, ry, b, { size: 14, bold: true, color }).setOrigin(1, 0);
@@ -130,8 +140,9 @@ export class OfficeScene extends Phaser.Scene {
     row(y + 14, '보유 현금', formatWon(s.money), s.money < 0 ? COLOR.bad : COLOR.ink);
     row(y + 40, '평판', `⭐ ${s.reputation}`);
     const nu = nextUnlock(this.cat, s.reputation);
-    row(y + 66, '다음 해금', nu ? `${nu.label} (평판 ${nu.rep})` : '모두 해금!', COLOR.accentDark);
-    y += 118;
+    row(y + 66, '입소문', `${buzzLabel(s.buzz)} (★${s.buzz.toFixed(1)})`, s.buzz >= 4.2 ? COLOR.ok : s.buzz < 3.6 ? COLOR.bad : COLOR.ink);
+    row(y + 92, '다음 해금', nu ? `${nu.label} (평판 ${nu.rep})` : '모두 해금!', COLOR.accentDark);
+    y += 144;
 
     this.t(W / 2, y, `오늘 임대료 ${formatWon(this.session.rent)}는 마감 때 나가요`, { size: 12, color: COLOR.sub }).setOrigin(0.5, 0);
 
@@ -140,6 +151,18 @@ export class OfficeScene extends Phaser.Scene {
       this.cameras.main.fadeOut(200, 243, 235, 221);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('shop'));
     }));
+    const openR = { x: PAD, y: btnY - 28, w: W - PAD * 2, h: 56 };
+    if (report.day === 1) {
+      tutorial(this, 'welcome', [
+        { title: '어서 오세요, 사장님! 👋', text: '용산 전자상가에 작은 PC 가게를 열었어요.\n손님이 원하는 PC를 조립해서 팔고, 평판을 쌓아 가게를 키워 봐요!' },
+        { rect: deliveredR, title: '📦 재고', text: '부품은 가게에 재고가 있어야 팔 수 있어요. 오늘은 개업 축하로 기본 부품이 2개씩 들어왔어요.\n모자라면 영업 중에 퀵으로 시킬 수도 있어요 (조금 비싸요).' },
+        { rect: openR, text: '준비됐으면 가게 문을 열어요! 하루는 10:00에 시작해요.' },
+      ]);
+    } else if (dealR) {
+      tutorial(this, 'morning2', [
+        { rect: dealR, title: '🏷️ 오늘의 특가', text: '매일 도매 부품 하나가 할인돼요. 마감 후 도매 주문 때 싸게 들여올 수 있어요.' },
+      ]);
+    }
   }
 
   // ── 마감 정산 ────────────────────────────────────────────────
@@ -160,14 +183,16 @@ export class OfficeScene extends Phaser.Scene {
       ['임대료', -sum.rent],
     ];
     const boxH = 44 + lines.length * 30 + 46;
+    const ledgerR = { x: PAD, y, w: W - PAD * 2, h: boxH };
     this.card(PAD, y, W - PAD * 2, boxH);
     this.t(PAD + 16, y + 14, '📒 오늘 장부', { size: 15, bold: true });
+    this.layer.add(settingsButton(this, W - PAD - 20, this.safe.top + 26));
     lines.forEach(([label, v], i) => {
       const ry = y + 46 + i * 30;
       this.t(PAD + 16, ry, label, { size: 14, color: COLOR.sub });
       const val = this.t(W - PAD - 16, ry, `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatWon(Math.abs(v))}`, { size: 15, bold: true, color: v < 0 ? COLOR.bad : COLOR.ink }).setOrigin(1, 0);
       val.setAlpha(0);
-      this.tweens.add({ targets: val, alpha: 1, x: { from: val.x + 12, to: val.x }, delay: 150 + i * 160, duration: 200 });
+      this.tweens.add({ targets: val, alpha: 1, x: { from: val.x + 12, to: val.x }, delay: 150 + i * 160, duration: 200, onStart: () => sfx('tap') });
     });
     const ly = y + 46 + lines.length * 30;
     const g = this.add.graphics();
@@ -176,17 +201,23 @@ export class OfficeScene extends Phaser.Scene {
     this.t(PAD + 16, ly + 6, '순이익', { size: 16, bold: true });
     const net = this.t(W - PAD - 16, ly + 4, `${sum.netProfit >= 0 ? '+' : '−'}${formatWon(Math.abs(sum.netProfit))}`, { size: 20, bold: true, color: sum.netProfit >= 0 ? COLOR.ok : COLOR.bad }).setOrigin(1, 0);
     net.setAlpha(0);
-    this.tweens.add({ targets: net, alpha: 1, scale: { from: 1.3, to: 1 }, delay: 150 + lines.length * 160, duration: 260, ease: 'Back.Out' });
+    this.tweens.add({
+      targets: net, alpha: 1, scale: { from: 1.3, to: 1 }, delay: 150 + lines.length * 160, duration: 260, ease: 'Back.Out',
+      onStart: () => sfx(sum.netProfit >= 0 ? 'cash' : 'sad'),
+    });
     y += boxH + 12;
 
-    // 평판·현금
-    this.card(PAD, y, W - PAD * 2, 74);
+    // 평판·현금·입소문
+    this.card(PAD, y, W - PAD * 2, 104);
     const repD = sum.repAfter - sum.repBefore;
     this.t(PAD + 16, y + 14, '평판', { size: 14, color: COLOR.sub });
     this.t(W - PAD - 16, y + 12, `⭐ ${sum.repBefore} → ${sum.repAfter} (${repD >= 0 ? '+' : ''}${repD})`, { size: 15, bold: true, color: repD > 0 ? COLOR.ok : repD < 0 ? COLOR.bad : COLOR.ink }).setOrigin(1, 0);
     this.t(PAD + 16, y + 44, '보유 현금', { size: 14, color: COLOR.sub });
     this.t(W - PAD - 16, y + 42, formatWon(sum.moneyAfter), { size: 15, bold: true, color: sum.moneyAfter < 0 ? COLOR.bad : COLOR.ink }).setOrigin(1, 0);
-    y += 86;
+    this.t(PAD + 16, y + 74, '입소문', { size: 14, color: COLOR.sub });
+    this.t(W - PAD - 16, y + 72, `${buzzLabel(sum.buzz)} (★${sum.buzz.toFixed(1)})`, { size: 15, bold: true, color: sum.buzz >= 4.2 ? COLOR.ok : sum.buzz < 3.6 ? COLOR.bad : COLOR.ink }).setOrigin(1, 0);
+    const repR = { x: PAD, y, w: W - PAD * 2, h: 104 };
+    y += 116;
 
     // 해금
     const u = sum.unlocks;
@@ -198,6 +229,7 @@ export class OfficeScene extends Phaser.Scene {
       const h = 44 + items.length * 24;
       this.card(PAD, y, W - PAD * 2, h, 0xe9f1ff);
       this.t(PAD + 16, y + 12, '🔓 새로 해금!', { size: 15, bold: true, color: COLOR.accentDark });
+      this.time.delayedCall(1100, () => sfx('unlock'));
       items.forEach((s, i) => this.t(PAD + 16, y + 40 + i * 24, s, { size: 12.5, wrap: W - PAD * 2 - 32 }));
       y += h + 12;
     }
@@ -207,6 +239,10 @@ export class OfficeScene extends Phaser.Scene {
 
     const btnY = H - this.safe.bottom - 44;
     this.layer.add(new Button(this, W / 2, btnY, { w: W - PAD * 2, h: 56, label: '도매 주문 · 가게 관리 →', size: 17 }, () => this.go(() => this.showWholesale())));
+    this.time.delayedCall(1200, () => tutorial(this, 'settlement', [
+      { rect: ledgerR, title: '📒 하루 장부', text: '매출에서 판매한 부품 원가, 퀵 주문 추가비, 임대료를 빼면 순이익이에요.' },
+      { rect: repR, text: '별점이 좋으면 평판이 올라 새 부품과 손님이 해금돼요.\n입소문은 최근 손님 별점 평균이에요. 좋으면 손님이 더 자주 와요!' },
+    ]));
   }
 
   /** 밤 화면 상단 탭: 도매 주문 / 가게 관리 */
@@ -223,6 +259,7 @@ export class OfficeScene extends Phaser.Scene {
       this.t(x + w / 2, y + h / 2, k === 'order' ? '🚚 도매 주문' : '🏪 가게 관리', { size: 14, bold: true, color: on ? COLOR.ink : COLOR.sub }).setOrigin(0.5);
       if (!on) {
         const z = this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => sfx('tap'));
         z.on('pointerup', () => this.go(() => (k === 'order' ? this.showWholesale() : this.showManage())));
         this.layer.add(z);
       }
@@ -239,6 +276,7 @@ export class OfficeScene extends Phaser.Scene {
         toast(this, r.reason === 'money' ? '돈이 모자라요. 장바구니를 줄여주세요' : '주문할 수 없어요', H / 2, COLOR.bad);
         return;
       }
+      sfx('buy');
       toast(this, `${formatWon(r.total)} 주문 완료! 내일 아침에 도착해요`, H / 2, COLOR.ok);
       this.time.delayedCall(700, () => this.finishNight());
       return;
@@ -382,8 +420,8 @@ export class OfficeScene extends Phaser.Scene {
       if (ordered) { toast(this, '오늘 밤 주문은 이미 넣었어요', H / 2); return; }
       const x = p.worldX;
       const plusX = W - PAD - 22, minusX = W - PAD - 98;
-      if (Math.abs(x - plusX) <= 20) cart[row.part.id] = (cart[row.part.id] ?? 0) + 1;
-      else if (Math.abs(x - minusX) <= 20) cart[row.part.id] = Math.max(0, (cart[row.part.id] ?? 0) - 1);
+      if (Math.abs(x - plusX) <= 20) { cart[row.part.id] = (cart[row.part.id] ?? 0) + 1; sfx('pop'); }
+      else if (Math.abs(x - minusX) <= 20) { cart[row.part.id] = Math.max(0, (cart[row.part.id] ?? 0) - 1); sfx('tap'); }
       else return;
       if (!cart[row.part.id]) delete cart[row.part.id];
       render();
@@ -393,6 +431,11 @@ export class OfficeScene extends Phaser.Scene {
     this.cleanup.push(() => { this.input.off('pointermove', onMove); this.input.off('pointerup', onUp); });
 
     render();
+    tutorial(this, 'wholesale', [
+      { rect: { x: PAD, y: listY, w: W - PAD * 2, h: Math.min(listH, ROW_H * 2 + 6) }, title: '🚚 도매 주문', text: '내일 팔 부품을 도매가로 주문해요. +/− 로 수량을 정하고, 위 탭으로 부품 종류를 바꿔요.\n주문한 부품은 내일 아침에 도착해요.' },
+      { rect: { x: PAD, y: fy + 26, w: W - PAD * 2, h: 40 }, text: '"오늘 팔린 만큼 채우기"를 누르면 오늘 판 부품을 한 번에 담아요. 하룻밤에 주문은 한 번만!' },
+      { rect: { x: W / 2, y: this.safe.top + 10, w: W / 2 - PAD, h: 38 }, text: '돈이 모이면 "가게 관리"에서 가게를 넓히고 장비·꾸미기를 살 수 있어요.' },
+    ]);
   }
 
   private makeRow(p: Part, y: number, locked: boolean, qty: number) {
@@ -461,7 +504,7 @@ export class OfficeScene extends Phaser.Scene {
     const buy = (name: string, cost: number, act: () => ReturnType<ShopSession['buyUpgrade']>) => {
       this.confirm(`${name}`, `${formatWon(cost)}을 쓸까요?\n(남는 돈 ${formatWon(s.state.money - cost)})`, '구매', () => {
         const r = act();
-        if (r.ok) toast(this, `🎉 ${name} 완료!`, H / 2, COLOR.ok);
+        if (r.ok) { sfx('buy'); this.time.delayedCall(150, () => sfx('cash')); toast(this, `🎉 ${name} 완료!`, H / 2, COLOR.ok); }
         else toast(this, { money: '돈이 모자라요', rep: '평판이 부족해요', owned: '이미 있어요', max: '더 확장할 수 없어요', phase: '지금은 살 수 없어요', slots: '칸이 부족해요', locked: '확장 팩이 필요해요', unknown: '오류' }[r.reason], H / 2, COLOR.bad);
         render();
       });
@@ -539,6 +582,7 @@ export class OfficeScene extends Phaser.Scene {
         ], () => {
           if (owned) {
             const r = s.toggleDecor(d.id);
+            sfx(r.ok ? (placed ? 'remove' : 'place') : 'error');
             if (!r.ok) toast(this, `꾸미기 칸이 꽉 찼어요 (${s.level.decorSlots}칸). 다른 걸 치우거나 가게를 넓혀보세요`, H / 2, COLOR.bad);
             render();
             return;
@@ -579,6 +623,9 @@ export class OfficeScene extends Phaser.Scene {
     this.input.on('pointerup', onUp);
     this.cleanup.push(() => { this.input.off('pointermove', onMove); this.input.off('pointerup', onUp); });
     render();
+    tutorial(this, 'manage', [
+      { title: '🏪 가게 관리', text: '가게 확장: 손님이 더 자주 오고 꾸미기 칸이 늘어요 (임대료도 올라요).\n장비: 시간을 아껴 줘요. 하루에 더 많은 손님을 받을 수 있어요.\n꾸미기: 분위기가 좋아져 별점에 보너스가 붙어요.' },
+    ]);
   }
 
   private confirm(title: string, body: string, yes: string, onYes: () => void) {

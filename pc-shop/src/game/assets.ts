@@ -30,6 +30,12 @@ export function generatePlaceholders(scene: Phaser.Scene) {
   for (const key of Object.keys(CUSTOMER_LOOKS)) if (!scene.textures.exists(key)) drawCustomer(scene, key);
   if (!scene.textures.exists('ui_lock')) drawLock(scene);
   if (!scene.textures.exists('fx_spark')) drawSpark(scene);
+  if (!scene.textures.exists('fx_confetti')) {
+    const g = scene.make.graphics({}, false);
+    g.fillStyle(0xffffff, 1).fillRect(0, 0, 10, 6);
+    g.generateTexture('fx_confetti', 10, 6);
+    g.destroy();
+  }
   for (const d of SHOP.decor) if (!scene.textures.exists(`decor_${d.id}`)) drawEmoji(scene, `decor_${d.id}`, d.icon);
 }
 

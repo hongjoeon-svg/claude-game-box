@@ -4,6 +4,7 @@ import { ceilTo, formatWon, type Catalog, type SaleResult, type Visit } from '..
 import { COLOR, H, W } from '../config';
 import { customerImage } from '../assets';
 import { Button, bubble, dimmer, roundRect, text } from '../ui';
+import { sfx } from '../audio';
 
 const HAGGLE_LINES = ['{price}에 안 될까요?', '에이~ {price}! 콜?', '현금으로 할 테니 {price} 어때요?', '{price}면 바로 살게요'];
 
@@ -109,6 +110,7 @@ export class PriceSheet {
   showCounter(price: number, round: number, onAnswer: (accept: boolean) => void) {
     const s = this.scene;
     this.say(HAGGLE_LINES[round % HAGGLE_LINES.length].replace('{price}', formatWon(price)));
+    sfx('pop');
     const layer = s.add.container(0, 0);
     const g = s.add.graphics();
     roundRect(g, 0, this.top + 200, W, 260, 0, 0xffffff);
@@ -157,9 +159,23 @@ export function showResult(
     if (fill > 0) {
       scene.time.delayedCall(300 + i * 160, () => {
         st.setText('★').setColor(fill >= 1 ? '#f2b705' : '#f7dc8c');
+        sfx('star');
         scene.tweens.add({ targets: st, scale: { from: 1.5, to: 1 }, duration: 200, ease: 'Back.Out' });
       });
     }
+  }
+
+  // 별 4.5개 이상이면 꽃가루
+  if (sold && r.stars >= 4.5) {
+    scene.time.delayedCall(300 + Math.ceil(r.stars) * 160, () => {
+      const p = scene.add.particles(W / 2, safeTop + 40, 'fx_confetti', {
+        speedX: { min: -160, max: 160 }, speedY: { min: -60, max: 140 }, gravityY: 260, lifespan: 1800,
+        rotate: { min: 0, max: 360 }, scale: { min: 0.5, max: 1 }, quantity: 40, emitting: false,
+        tint: [0xf2b705, 0x3a6ee8, 0xf28b6e, 0x8ccf8a, 0xb39ddb],
+      });
+      root.add(p);
+      p.explode(46);
+    });
   }
 
   if (r.stars > 0) root.add(text(scene, W / 2, starY + 42, `${r.stars}점`, { size: 12, color: 0xcfc8bb }).setOrigin(0.5, 0));

@@ -4,6 +4,7 @@ import { GRADE_FPS, GRADE_LABEL, formatStorage, type Catalog, type CompatResult,
 import { COLOR, W } from '../config';
 import { BOOT_FAIL_TITLE, targetLabel } from '../format';
 import { Button, dimmer, roundRect, text } from '../ui';
+import { haptic, sfx } from '../audio';
 
 const MON_W = 300, MON_H = 186;
 
@@ -69,6 +70,7 @@ export class BootOverlay {
     switch (kind) {
       case 'ok': {
         this.paintScreen(0x101a33);
+        sfx('boot_ok');
         const lines = [
           'YONGSAN BIOS v1.0',
           `CPU  ${b.cpu?.name ?? '-'} ... OK`,
@@ -85,6 +87,8 @@ export class BootOverlay {
           this.screenLayer.removeAll(true);
           this.paintScreen(0x3a6ee8);
           const t = this.center('부팅 성공! 🎉', 0xffffff, 26);
+          sfx('unlock');
+          haptic('success');
           s.tweens.add({ targets: t, scale: { from: 0.6, to: 1 }, duration: 300, ease: 'Back.Out' });
           this.showCard();
         });
@@ -92,11 +96,14 @@ export class BootOverlay {
       }
       case 'no_power': {
         const t = this.center('딸깍…', 0x777777, 20);
-        s.time.delayedCall(700, () => t.setText('딸깍… 딸깍…'));
+        sfx('boot_click');
+        s.time.delayedCall(700, () => { t.setText('딸깍… 딸깍…'); sfx('boot_click'); });
         if (this.result.issues.some((i) => i.code === 'PSU_INSUFFICIENT')) {
           s.time.delayedCall(1100, () => {
             this.sparks(this.mx + MON_W / 2 - 20, this.my + MON_H / 2);
             t.setText('펑!').setColor('#ffb347').setFontSize(30);
+            sfx('boot_bang');
+            haptic('error');
             s.cameras.main.shake(250, 0.006);
           });
         }
@@ -105,6 +112,7 @@ export class BootOverlay {
       }
       case 'no_post': {
         const t = this.center('삐—', 0xff6b5b, 26);
+        sfx('boot_beep');
         s.time.delayedCall(500, () => t.setText('삐— 삐삐'));
         s.time.delayedCall(950, () => t.setText('삐— 삐삐삐'));
         s.tweens.add({ targets: t, alpha: 0.3, yoyo: true, repeat: 4, duration: 180 });
@@ -115,6 +123,7 @@ export class BootOverlay {
         this.paintScreen(0x101a33);
         this.line('YONGSAN BIOS v1.0', 0);
         const tempTxt = this.line('CPU TEMP  45°C', 2, 0xd8e2ff, 14);
+        sfx('boot_heat');
         const temp = { v: 45 };
         s.tweens.add({
           targets: temp, v: 105, duration: 1300, ease: 'Quad.In',
@@ -134,6 +143,7 @@ export class BootOverlay {
       case 'no_boot_device': {
         this.paintScreen(0x000000);
         this.line('No bootable device found.', 1, 0xffffff, 13);
+        sfx('boot_nodisk');
         this.line('Insert boot disk and press any key_', 2, 0xffffff, 13);
         s.time.delayedCall(1400, () => this.showCard());
         break;
@@ -141,6 +151,7 @@ export class BootOverlay {
       case 'wont_fit':
       default: {
         this.center('🔧 조립이 안 돼요', 0xffc04d, 22);
+        sfx('clunk');
         s.cameras.main.shake(200, 0.004);
         s.time.delayedCall(900, () => this.showCard());
       }
