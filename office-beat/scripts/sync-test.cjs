@@ -18,11 +18,14 @@ const PICKER_NEW = 276;
 const ROW_A = 688; // 편집기 버튼 줄
 const BTN = { play: 145, rec: 245 };
 
+// 터치는 응답(ack)을 기다리지 않고 보낸다: 프레임이 밀리면 ack가 150ms씩 늦어져 테스트가 박자를 못 따라가기 때문.
+// (CDP 메시지 순서는 유지된다) 보낸 것들은 pending에 모아 두었다가 확인.
+const pending = [];
 async function touch(cdp, type, epochMs, x, y) {
   let d = epochMs - nowEpoch();
   if (d > 4) await sleep(d - 3);
   while (nowEpoch() < epochMs) { /* spin */ }
-  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }], timestamp: epochMs / 1000 });
+  pending.push(cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }], timestamp: epochMs / 1000 }));
 }
 /**
  * 곡 시간 t의 소리가 들리는 시각(epoch ms)을 "직전에" 계산한다.
@@ -93,6 +96,7 @@ async function main() {
       await tapAt(cdp, (await heardAt(page, t)) + DEVICE_LAG_MS, 195, 650);
     }
     await waitUntil((await heardAt(page, end)) + 1500);
+    await Promise.all(pending.splice(0));
     const s = await page.evaluate(() => ({ ...window.__ob.judge.stats(), fps: window.__ob.stage.game.loop.actualFps, state: window.__ob.stage.state }));
     console.log(`${r.name} jank=${r.jank}ms fps≈${s.fps.toFixed(0)}  P/G/M=${s.perfect}/${s.good}/${s.miss}  빈탭=${s.empty}  평균오차=${(s.meanDelta * 1000).toFixed(1)}ms  ±${(s.stdDelta * 1000).toFixed(1)}ms  결과화면=${s.state === 'result'}`);
     results.stages.push(s);
