@@ -56,7 +56,7 @@ function pickRelics(rng: Rng, exclude: Set<RelicId>, n: number): RelicId[] {
 }
 
 function rollItems(run: RunState, rng: Rng): ShopItem[] {
-  const relics = pickRelics(rng, new Set(run.relics), SHOP.relicSlots).map(
+  const relics = pickRelics(rng, new Set([...run.relics, ...run.lockedRelics]), SHOP.relicSlots).map(
     (relic): ShopItem => ({ kind: 'relic', relic, price: relicPrice(relic), sold: false }),
   );
   const enhances = Array.from({ length: SHOP.enhanceSlots }, (): ShopItem => {

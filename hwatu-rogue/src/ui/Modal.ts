@@ -17,14 +17,24 @@ export interface ModalOptions {
   body: string;
   icon?: string;
   buttons: ModalButton[];
+  /** 창이 닫힐 때 (버튼이든 바깥 탭이든) 한 번 */
+  onClose?: () => void;
+  /** false 면 바깥을 탭해도 안 닫힘 */
+  dismissable?: boolean;
 }
 
 export function showModal(scene: Phaser.Scene, opt: ModalOptions): Phaser.GameObjects.Container {
   const pw = W - 50;
   const root = scene.add.container(0, 0).setDepth(2000);
-  const close = () => root.destroy();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    root.destroy();
+    opt.onClose?.();
+  };
   const dim = scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive();
-  dim.on('pointerup', close);
+  if (opt.dismissable !== false) dim.on('pointerup', close);
   root.add(dim);
 
   const items: Phaser.GameObjects.GameObject[] = [];

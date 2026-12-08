@@ -26,7 +26,8 @@ export class RelicBar extends Phaser.GameObjects.Container {
     return RELIC_SLOTS * this.size + (RELIC_SLOTS - 1) * 6;
   }
 
-  setRelics(ids: readonly RelicId[]) {
+  /** disabled: 보스에게 봉인돼 이번 판에 꺼진 부적 (흐리게 + 🔒) */
+  setRelics(ids: readonly RelicId[], disabled: readonly RelicId[] = []) {
     this.ids = [...ids];
     this.slots.forEach((s) => s.destroy());
     this.slots = [];
@@ -40,6 +41,10 @@ export class RelicBar extends Phaser.GameObjects.Container {
         bg.fillStyle(0x263238).fillRoundedRect(-s / 2, -s / 2, s, s, 7);
         bg.lineStyle(2, RARITY_COLOR[r.rarity]).strokeRoundedRect(-s / 2, -s / 2, s, s, 7);
         slot.add(this.scene.add.text(0, 1, r.icon, textStyle(Math.round(s * 0.55))).setOrigin(0.5));
+        if (disabled.includes(id)) {
+          slot.setAlpha(0.35);
+          slot.add(this.scene.add.text(s / 2 - 2, s / 2 - 2, '🔒', textStyle(Math.round(s * 0.4))).setOrigin(0.5));
+        }
         slot.setSize(s, s).setInteractive({ useHandCursor: true });
         slot.on('pointerup', () => this.onTap(id));
       } else {

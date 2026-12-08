@@ -79,9 +79,9 @@ export function createRound(cfg: RoundConfig): RoundState {
   for (const m of cfg.modifiers ?? []) m.adjustRound?.(shape);
   const deck = new Rng(cfg.seed).shuffle(cfg.deck ?? makeStandardDeck());
   // 덱이 작으면 바닥패부터 줄임 (손패는 지킴)
-  const handSize = Math.min(shape.handSize, deck.length);
+  const handSize = Math.max(1, Math.min(shape.handSize, deck.length));
   const floorSize = Math.max(0, Math.min(shape.floorSize, deck.length - handSize));
-  const turns = shape.turns;
+  const turns = Math.max(1, shape.turns);
   return {
     target: cfg.target,
     turnsTotal: Math.min(turns, handSize),

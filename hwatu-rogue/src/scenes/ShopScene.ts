@@ -1,9 +1,10 @@
-// 3단계: 상점. 판 클리어 후 돈으로 부적 / 특수 패 / 족보 강화권을 사고, 카드를 뺌.
+// 상점 (3단계) + 다음 보스 미리 보기·저장 (4단계). 판 클리어 후 돈으로 부적 / 특수 패 / 족보 강화권을 사고, 카드를 뺌.
 import Phaser from 'phaser';
 import { targetForRound, YAKU_LEVEL_BONUS } from '../core/balance';
 import { getCardDef } from '../core/cards';
 import { RARITY_LABEL, RELICS, type RelicId } from '../core/relics';
-import { RELIC_SLOTS } from '../core/run';
+import { noteRelic } from '../core/profile';
+import { bossDef, bossForRound, isFinalRound, RELIC_SLOTS } from '../core/run';
 import {
   buyItem,
   cannotBuy,
@@ -49,9 +50,16 @@ export class ShopScene extends Phaser.Scene {
   create() {
     setupCamera(this);
     const inset = safeInsets();
-    const opened = openShop(session.run);
-    session.run = opened.run;
-    this.shop = opened.shop;
+    // 이어하기로 불러온 상점이면 그대로, 아니면 새로 진열
+    const resumed = session.resumeShop;
+    session.resumeShop = null;
+    if (resumed) this.shop = resumed;
+    else {
+      const opened = openShop(session.run);
+      session.run = opened.run;
+      this.shop = opened.shop;
+    }
+    void session.saveShop(this.shop);
 
     this.add.rectangle(W / 2, H / 2, W, H, 0x3e2723);
     let y = inset.top + 4;
@@ -59,11 +67,32 @@ export class ShopScene extends Phaser.Scene {
     // 머리
     this.add.text(PAD, y + 16, '🏮 상점', textStyle(22, '#ffe0b2', { fontStyle: 'bold' })).setOrigin(0, 0.5);
     this.moneyText = this.add.text(W - PAD, y + 16, '', textStyle(26, '#ffd54f', { fontStyle: 'bold' })).setOrigin(1, 0.5);
+    new Button(this, PAD + 130, y + 16, 40, 32, '☰', () =>
+      showModal(this, {
+        icon: '⏸',
+        title: '일시정지',
+        body: '상점 상태는 자동 저장돼요.\n타이틀의 「이어하기」로 돌아올 수 있어요.',
+        buttons: [{ label: '계속하기' }, { label: '타이틀로', color: 0x6d4c41, onClick: () => void this.scene.start('Title') }],
+      }),
+    );
     y += 38;
     const run = session.run;
     this.add
       .text(PAD, y, `다음: ${run.roundIndex + 1}판 · 목표 ${targetForRound(run.roundIndex).toLocaleString('ko-KR')}점`, textStyle(13, '#d7ccc8'))
       .setOrigin(0, 0.5);
+    // 다음 판이 보스판이면 미리 보여줌 (탭하면 설명)
+    const nextBoss = bossForRound(run, run.roundIndex);
+    if (nextBoss) {
+      const b = bossDef(nextBoss);
+      const label = isFinalRound(run.roundIndex) ? '최종 보스' : '보스';
+      const t = this.add
+        .text(W - PAD, y, `${b.icon} ${label}: ${b.name} ⓘ`, textStyle(13, '#ff8a80', { fontStyle: 'bold' }))
+        .setOrigin(1, 0.5)
+        .setInteractive({ useHandCursor: true });
+      t.on('pointerup', () =>
+        showModal(this, { icon: b.icon, title: `${label} · ${b.name}`, subtitle: `${run.roundIndex + 1}판`, body: b.description, buttons: [{ label: '닫기' }] }),
+      );
+    }
     y += 22;
 
     // 내 부적
@@ -262,6 +291,11 @@ export class ShopScene extends Phaser.Scene {
       const r = fn();
       session.run = r.run;
       if (r.shop) this.shop = r.shop;
+      // 산 부적은 도감에 기록
+      const before = session.profile;
+      for (const id of session.run.relics) session.profile = noteRelic(session.profile, id);
+      if (session.profile !== before && session.profile.seenRelics.length !== before.seenRelics.length) void session.saveProfile();
+      void session.saveShop(this.shop);
     } catch (e) {
       flashMessage(this, (e as Error).message, H / 2, '#ffab91');
     }

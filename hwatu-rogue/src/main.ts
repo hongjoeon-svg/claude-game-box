@@ -4,6 +4,8 @@ import { BootScene } from './scenes/BootScene';
 import { DebugScene } from './scenes/DebugScene';
 import { GameScene } from './scenes/GameScene';
 import { ShopScene } from './scenes/ShopScene';
+import { TitleScene } from './scenes/TitleScene';
+import { CollectionScene } from './scenes/CollectionScene';
 import { session } from './game/session';
 import './style.css';
 
@@ -19,7 +21,7 @@ const game = new Phaser.Game({
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   input: { activePointers: 2 },
-  scene: [BootScene, GameScene, ShopScene, DebugScene],
+  scene: [BootScene, TitleScene, GameScene, ShopScene, CollectionScene, DebugScene],
 });
 
 // 브라우저 콘솔·자동 테스트에서 상태를 볼 수 있게 노출 (게임 동작에는 영향 없음)

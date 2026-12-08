@@ -1,10 +1,21 @@
-// 2단계: 한 판 플레이 화면.
+// 한 판 플레이 화면 (2단계) + 보스·이어하기·엔딩 (4단계).
 // 위에서부터: HUD → 먹은 패(광/열끗/띠/피) → 바닥패(월별 12칸) → 점수 패널(+더미) → 손패(2줄) → 버튼
 // 손패를 끌어서 바닥에 놓거나, 탭해서 고른 뒤 한 번 더 탭(또는 짝 카드 탭)하면 냄.
 import Phaser from 'phaser';
 import { targetForRound } from '../core/balance';
 import { RELICS, RARITY_LABEL, type RelicId } from '../core/relics';
-import { applyClear, computeReward, nextRoundConfig } from '../core/run';
+import type { BossId } from '../core/bosses';
+import { noteRound, noteWin } from '../core/profile';
+import {
+  activeRelics,
+  applyClear,
+  bossDef,
+  computeReward,
+  isFinalRound,
+  justReachedEnding,
+  nextRoundConfig,
+  REWARD,
+} from '../core/run';
 import { session } from '../game/session';
 import { showDeckView } from '../ui/DeckView';
 import { showModal } from '../ui/Modal';
@@ -85,6 +96,9 @@ export class GameScene extends Phaser.Scene {
   private stopBtn!: Button;
   private overlay?: Phaser.GameObjects.Container;
   private relicBar!: RelicBar;
+  private bgRect!: Phaser.GameObjects.Rectangle;
+  /** 이번 판 보스 (없으면 null) */
+  private boss: BossId | null = null;
 
   constructor() {
     super('Game');
@@ -157,7 +171,7 @@ export class GameScene extends Phaser.Scene {
 
   private buildStatic() {
     const L = this.L;
-    this.add.rectangle(W / 2, H / 2, W, H, 0x1e5631);
+    this.bgRect = this.add.rectangle(W / 2, H / 2, W, H, 0x1e5631);
     // 바닥 영역 (담요)
     this.add
       .rectangle(W / 2, L.floorY + L.slotH, W - PAD, L.slotH * 2 + 4, 0x2e7d32)
@@ -166,6 +180,10 @@ export class GameScene extends Phaser.Scene {
     // HUD
     this.hudRound = this.add.text(PAD, L.hudY + 14, '', textStyle(14, '#ffffff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
     this.hudTarget = this.add.text(W / 2, L.hudY + 14, '', textStyle(15, '#ffe082', { fontStyle: 'bold' })).setOrigin(0.5);
+    // 보스판이면 목표를 탭해서 보스 효과 다시 보기
+    this.hudTarget.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      if (this.boss && !this.overlay) this.showBossInfo();
+    });
     this.hudTurns = this.add.text(W - PAD, L.hudY + 14, '', textStyle(14, '#ffffff', { fontStyle: 'bold' })).setOrigin(1, 0.5);
 
     // 부적 줄 (탭하면 설명)
@@ -199,8 +217,13 @@ export class GameScene extends Phaser.Scene {
     this.progressBar = this.add.graphics();
 
     // 버튼
-    const bw = (W - PAD * 2 - 8) / 2;
-    new Button(this, PAD + bw / 2, L.btnY + 22, bw, 44, '📜 덱 보기', () => {
+    const menuW = 44;
+    const bw = (W - PAD * 2 - 16 - menuW) / 2;
+    new Button(this, PAD + menuW / 2, L.btnY + 22, menuW, 44, '☰', () => {
+      if (this.busy || this.overlay) return;
+      this.showMenu();
+    });
+    new Button(this, PAD + menuW + 8 + bw / 2, L.btnY + 22, bw, 44, '📜 덱 보기', () => {
       if (this.busy) return;
       showDeckView(this, {
         title: '내 덱',
@@ -214,7 +237,7 @@ export class GameScene extends Phaser.Scene {
       L.btnY + 22,
       bw,
       44,
-      '✋ 스톱 (점수 확정)',
+      '✋ 스톱',
       () => this.onStop(),
       { off: 0xd35400, on: 0xd35400 },
     );
@@ -235,14 +258,40 @@ export class GameScene extends Phaser.Scene {
     this.floorSlots.clear();
     this.selected = null;
 
-    const { run, config } = nextRoundConfig(session.run);
-    session.run = run;
-    this.state = createRound(config);
-    this.relicBar.setRelics(run.relics);
+    // 이어하기로 불러온 판이 있으면 그걸로, 없으면 새 판
+    const resume = session.resumeRound;
+    session.resumeRound = null;
+    if (resume) {
+      this.state = resume.state;
+      this.boss = resume.boss;
+    } else {
+      const { run, config, boss } = nextRoundConfig(session.run);
+      session.run = run;
+      this.boss = boss;
+      this.state = createRound(config);
+      void session.saveRound(this.state, boss);
+    }
+    const run = session.run;
+    const active = activeRelics(run, this.boss);
+    this.relicBar.setRelics(run.relics, run.relics.filter((id) => !active.includes(id)));
+    this.bgRect.setFillStyle(this.boss ? (isFinalRound(run.roundIndex) ? 0x3b0d1c : 0x4a1f33) : 0x1e5631);
     this.vHand = this.state.hand.map((c) => c.uid);
     this.vFloor = this.state.floor.map((c) => c.uid);
-    this.vCaptured = [];
+    this.vCaptured = this.state.captured.map((c) => c.uid);
+    for (const c of this.state.captured) {
+      const sp = new CardSprite(this, c, this.L.handW, this.L.handH, true);
+      this.sprites.set(c.uid, sp);
+    }
+    void this.layoutCaptured(0);
+    this.busy = true;
+    this.refreshHud();
+    this.refreshScore(scoreRound(this.state));
+    if (this.boss && !resume) this.showBossInfo(() => this.deal());
+    else this.deal();
+  }
 
+  /** 더미에서 바닥·손패를 나눠줌. 이어하기한 판이 이미 끝난 상태면 바로 점수 계산 */
+  private deal() {
     // 더미에서 나눠주는 연출
     const all = [...this.state.floor, ...this.state.hand];
     all.forEach((c) => {
@@ -252,10 +301,6 @@ export class GameScene extends Phaser.Scene {
       if (this.vHand.includes(c.uid)) this.makeHandInteractive(sp);
       else this.makeFloorInteractive(sp);
     });
-    this.busy = true;
-    this.refreshHud();
-    this.refreshScore(scoreRound(this.state));
-
     const handSet = new Set(this.vHand);
     const order = [...this.vFloor, ...this.vHand];
     const promises = order.map(
@@ -272,8 +317,32 @@ export class GameScene extends Phaser.Scene {
     );
     Promise.all(promises).then(() => {
       this.layoutFloor(0);
-      this.busy = false;
       this.refreshHints();
+      if (isRoundOver(this.state)) void this.finish();
+      else this.busy = false;
+    });
+  }
+
+  private showBossInfo(onClose?: () => void) {
+    if (!this.boss) return;
+    const b = bossDef(this.boss);
+    const final = isFinalRound(session.run.roundIndex);
+    showModal(this, {
+      icon: b.icon,
+      title: `${final ? '최종 보스' : '보스'} · ${b.name}`,
+      subtitle: `${session.run.roundIndex + 1}판 · 목표 ${this.state.target.toLocaleString('ko-KR')}점 · 격파 보너스 +$${REWARD.boss}`,
+      body: b.description,
+      buttons: [{ label: onClose ? '도전!' : '닫기', color: onClose ? 0xc62828 : undefined }],
+      onClose,
+    });
+  }
+
+  private showMenu() {
+    showModal(this, {
+      icon: '⏸',
+      title: '일시정지',
+      body: '진행 상황은 턴마다 자동 저장돼요.\n타이틀의 「이어하기」로 돌아올 수 있어요.',
+      buttons: [{ label: '계속하기' }, { label: '타이틀로', color: 0x6d4c41, onClick: () => void this.scene.start('Title') }],
     });
   }
 
@@ -476,6 +545,7 @@ export class GameScene extends Phaser.Scene {
     this.busy = true;
     this.selected = null;
     const { state, events } = playCard(this.state, handUid, targetUid);
+    void session.saveRound(state, this.boss);
     for (const uid of this.vFloor) this.sprites.get(uid)!.setHighlight(null);
     this.sprites.get(handUid)!.setHighlight(null);
     await this.animateEvents(events);
@@ -569,6 +639,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.busy = true;
     this.state = stopRound(this.state);
+    void session.saveRound(this.state, this.boss);
     void this.finish();
   }
 
@@ -576,8 +647,11 @@ export class GameScene extends Phaser.Scene {
 
   private refreshHud() {
     const s = this.state;
-    this.hudRound.setText(`${session.run.roundIndex + 1}판 · $${session.run.money}`);
-    this.hudTarget.setText(`목표 ${s.target.toLocaleString('ko-KR')}점`);
+    const ri = session.run.roundIndex;
+    this.hudRound.setText(`${ri + 1}판${isFinalRound(ri) ? '(최종)' : ''} · $${session.run.money}`);
+    const icon = this.boss ? `${bossDef(this.boss).icon} ` : '';
+    this.hudTarget.setText(`${icon}목표 ${s.target.toLocaleString('ko-KR')}점`);
+    this.hudTarget.setColor(this.boss ? '#ff8a80' : '#ffe082');
     this.hudTurns.setText(`턴 ${s.turnsLeft}/${s.turnsTotal}`);
     this.pileText.setText(String(s.drawPile.length));
     this.pileImg.setVisible(s.drawPile.length > 0);
@@ -680,6 +754,15 @@ export class GameScene extends Phaser.Scene {
     const s = this.state;
     const run = session.run;
     const reward = cleared ? computeReward(run, s, score.total) : null;
+    // 기록·도감 갱신. 실패하면 이어하기 삭제
+    session.profile = noteRound(session.profile, {
+      score: score.total,
+      yaku: score.yaku.map((y) => y.id),
+      roundsCleared: cleared ? run.roundIndex + 1 : run.roundIndex,
+      bossBeaten: cleared ? this.boss : null,
+    });
+    void session.saveProfile();
+    if (!cleared) void session.clearSave();
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive();
     const pw = W - 50;
     const lines: string[] = [];
@@ -694,7 +777,12 @@ export class GameScene extends Phaser.Scene {
       for (const l of reward.lines) lines.push(`${l.label}  +$${l.amount}`);
       lines.push(`합계 +$${reward.total}  →  $${run.money + reward.total}`);
     } else {
-      lines.push('', `${run.roundIndex + 1}판에서 런 종료`, `부적 ${run.relics.length}개 · 덱 ${run.deck.length}장`);
+      lines.push(
+        '',
+        `${run.roundIndex + 1}판에서 런 종료`,
+        `부적 ${run.relics.length}개 · 덱 ${run.deck.length}장`,
+        `최고 기록 ${session.profile.bestRound}판 클리어`,
+      );
     }
     const detail = this.add
       .text(W / 2, 0, lines.join('\n'), textStyle(14, '#e0e0e0', { align: 'center', lineSpacing: 5 }))
@@ -711,27 +799,88 @@ export class GameScene extends Phaser.Scene {
     const scoreLine = this.add
       .text(W / 2, top + 100, `${score.total.toLocaleString('ko-KR')} / ${s.target.toLocaleString('ko-KR')}점`, textStyle(24, '#ffffff', { fontStyle: 'bold' }))
       .setOrigin(0.5);
-    const btn = new Button(
-      this,
-      W / 2,
-      top + ph - 40,
-      pw - 60,
-      48,
-      cleared ? `상점으로 ▶  (다음 목표 ${targetForRound(run.roundIndex + 1)}점)` : '새 런 시작',
-      () => {
-        if (reward) {
-          session.run = applyClear(session.run, reward);
-          this.scene.start('Shop');
-        } else {
-          session.newRun();
-          this.scene.restart();
-        }
-      },
-      cleared ? { off: 0x2e7d32, on: 0x2e7d32 } : { off: 0xc62828, on: 0xc62828 },
-    );
-    this.overlay = this.add.container(0, 0, [dim, panel, title, scoreLine, detail, btn]).setDepth(1000);
+    const btns: Button[] = [];
+    if (reward) {
+      btns.push(
+        new Button(
+          this,
+          W / 2,
+          top + ph - 40,
+          pw - 60,
+          48,
+          isFinalRound(run.roundIndex) && !run.cleared
+            ? '🎉 엔딩 보기 ▶'
+            : `상점으로 ▶  (다음 목표 ${targetForRound(run.roundIndex + 1)}점)`,
+          () => {
+            const before = session.run;
+            session.run = applyClear(before, reward);
+            if (justReachedEnding(before, session.run)) this.showEnding();
+            else this.scene.start('Shop');
+          },
+          { off: 0x2e7d32, on: 0x2e7d32 },
+        ),
+      );
+    } else {
+      const hw = (pw - 60 - 10) / 2;
+      btns.push(
+        new Button(this, W / 2 - hw / 2 - 5, top + ph - 40, hw, 48, '🏠 타이틀로', () => this.scene.start('Title'), {
+          off: 0x5d4037,
+          on: 0x5d4037,
+        }),
+        new Button(
+          this,
+          W / 2 + hw / 2 + 5,
+          top + ph - 40,
+          hw,
+          48,
+          '새 런 시작',
+          () => {
+            session.newRun();
+            this.scene.restart();
+          },
+          { off: 0xc62828, on: 0xc62828 },
+        ),
+      );
+    }
+    this.overlay = this.add.container(0, 0, [dim, panel, title, scoreLine, detail, ...btns]).setDepth(1000);
     this.overlay.setAlpha(0);
     this.tweens.add({ targets: this.overlay, alpha: 1, duration: 250 });
     this.tweens.add({ targets: title, scale: { from: 0.4, to: 1 }, duration: 400, ease: 'Back.Out' });
+  }
+
+  /** 8판(최종 보스)까지 깬 엔딩. 첫 엔딩이면 해금 안내 */
+  private showEnding() {
+    const { profile, unlocked } = noteWin(session.profile);
+    session.profile = profile;
+    void session.saveProfile();
+    this.overlay?.destroy();
+    this.overlay = undefined;
+    this.cameras.main.flash(400, 255, 236, 179);
+    const run = session.run;
+    const lines = [
+      `${run.roundIndex}판을 모두 깼어요!`,
+      `부적 ${run.relics.length}개 · 덱 ${run.deck.length}장 · $${run.money}`,
+      `엔딩 ${profile.wins}회 · 런 ${profile.runs}회`,
+    ];
+    if (unlocked.length) {
+      lines.push('', '🔓 새 부적 해금!', unlocked.map((id) => `${RELICS[id].icon} ${RELICS[id].name}`).join('\n'));
+    }
+    lines.push('', '계속하면 무한 모드: 목표 점수가 계속 올라가요.');
+    this.overlay = showModal(this, {
+      icon: '🎉',
+      title: '엔딩 — 한 판 완주!',
+      body: lines.join('\n'),
+      dismissable: false,
+      buttons: [
+        {
+          label: '🏠 타이틀로',
+          onClick: () => {
+            void session.clearSave();
+            this.scene.start('Title');
+          },
+        },
+        { label: '무한 모드 ▶', color: 0x2e7d32, onClick: () => void this.scene.start('Shop') },
+      ],
+    });
   }
 }
