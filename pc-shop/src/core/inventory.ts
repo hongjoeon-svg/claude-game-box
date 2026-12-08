@@ -45,8 +45,11 @@ export function starterInventory(cat: Catalog): Inventory {
   return inv;
 }
 
-export function quickOrderPrice(part: Part, qty = 1): number {
-  return Math.round((part.cost * QUICK_ORDER_MARKUP) / 1000) * 1000 * qty;
+/** 퀵 기사님 단골 계약 시 할증 */
+export const QUICK_ORDER_MARKUP_PARTNER = 1.12;
+
+export function quickOrderPrice(part: Part, qty = 1, markup = QUICK_ORDER_MARKUP): number {
+  return Math.round((part.cost * markup) / 1000) * 1000 * qty;
 }
 
 /** "오늘 팔린 만큼 다시 채우기" 주문서 */

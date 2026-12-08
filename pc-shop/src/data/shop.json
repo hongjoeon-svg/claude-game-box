@@ -1,0 +1,27 @@
+{
+  "levels": [
+    { "level": 1, "name": "1칸 노점", "cost": 0, "minRep": 0, "rent": 50000, "arrivalMul": 1, "decorSlots": 3 },
+    { "level": 2, "name": "2칸 매장", "cost": 3000000, "minRep": 20, "rent": 100000, "arrivalMul": 0.8, "decorSlots": 5 },
+    { "level": 3, "name": "코너 매장", "cost": 8000000, "minRep": 50, "rent": 180000, "arrivalMul": 0.65, "decorSlots": 7 },
+    { "level": 4, "name": "용산 대형 매장", "cost": 20000000, "minRep": 100, "rent": 300000, "arrivalMul": 0.5, "decorSlots": 9 }
+  ],
+  "upgrades": [
+    { "id": "test_bench", "name": "테스트 벤치", "icon": "🧰", "desc": "전원 테스트 10분 → 5분, 실패해도 추가 시간 없음", "cost": 500000, "minRep": 0 },
+    { "id": "diag_kit", "name": "진단 키트", "icon": "🩺", "desc": "수리 테스트 10분 → 5분, 육안 점검 단서가 더 잘 보임", "cost": 600000, "minRep": 8 },
+    { "id": "quick_partner", "name": "퀵 기사님 단골 계약", "icon": "🛵", "desc": "퀵 주문 할증 25% → 12%, 소요 시간 20분 → 10분", "cost": 900000, "minRep": 10 },
+    { "id": "assistant", "name": "알바생 고용", "icon": "🧑‍🔧", "desc": "판매 마무리 20분 → 10분 (일당 4만 원이 임대료와 함께 나감)", "cost": 300000, "minRep": 25, "daily": 40000 },
+    { "id": "wholesale_vip", "name": "도매상 VIP 카드", "icon": "💳", "desc": "모든 도매 주문 5% 할인", "cost": 2500000, "minRep": 40 }
+  ],
+  "decor": [
+    { "id": "plant", "name": "몬스테라 화분", "icon": "🪴", "cost": 80000, "appeal": 1, "spot": "floor" },
+    { "id": "poster", "name": "게임 포스터", "icon": "🖼️", "cost": 120000, "appeal": 1, "spot": "wall" },
+    { "id": "cat", "name": "가게 고양이 쿠션", "icon": "🐈", "cost": 150000, "appeal": 1, "spot": "counter" },
+    { "id": "neon", "name": "RGB 네온사인", "icon": "🌈", "cost": 350000, "appeal": 2, "spot": "wall" },
+    { "id": "chair", "name": "게이밍 의자 전시", "icon": "💺", "cost": 400000, "appeal": 2, "spot": "floor" },
+    { "id": "figure", "name": "피규어 진열장", "icon": "🦖", "cost": 500000, "appeal": 2, "spot": "shelf" },
+    { "id": "demo", "name": "시연용 대형 모니터", "icon": "🖥️", "cost": 900000, "appeal": 3, "spot": "counter" },
+    { "id": "arcade", "name": "레트로 오락기", "icon": "🕹️", "cost": 1200000, "appeal": 3, "spot": "floor" },
+    { "id": "trophy", "name": "조립 대회 트로피", "icon": "🏆", "cost": 2000000, "appeal": 4, "spot": "shelf", "minRep": 80 },
+    { "id": "yongsan_sign", "name": "용산 한정판 네온 간판", "icon": "🏮", "cost": 500000, "appeal": 4, "spot": "wall", "pack": "yongsan_plus" }
+  ]
+}

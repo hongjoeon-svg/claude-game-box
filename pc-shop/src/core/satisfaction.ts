@@ -22,6 +22,8 @@ export interface SaleInput {
   price: number;
   /** 흥정 결과 (해당 시) */
   haggle?: 'accepted' | 'refused';
+  /** 가게 분위기 보너스 (별점에 더함, 반올림 전) */
+  starBonus?: number;
 }
 
 export interface SaleResult {
@@ -154,7 +156,7 @@ export function evaluateSale(cat: Catalog, input: SaleInput): SaleResult {
   if (warnings.some((i) => i.code === 'PSU_TIGHT')) feedback.push({ text: '파워가 좀 불안하다던데 괜찮겠죠?', positive: false });
   if (warnings.some((i) => i.code === 'THERMAL_CASE')) feedback.push({ text: '본체가 좀 뜨끈하네요', positive: false });
 
-  let stars = roundHalf(clamp(score * 5, 0.5, 5));
+  let stars = roundHalf(clamp(score * 5 + (input.starBonus ?? 0), 0.5, 5));
   if (quoteFixed) stars += 0.5;
   if (input.haggle === 'accepted') stars += 0.5;
   if (input.haggle === 'refused') stars -= 0.5;

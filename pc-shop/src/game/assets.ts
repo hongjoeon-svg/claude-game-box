@@ -126,6 +126,8 @@ export const CUSTOMER_LOOKS: Record<string, { shirt: number; hair: number; acc: 
   cust_streamer: { shirt: 0xff6fae, hair: 0x6a3cff, acc: ['headset'] },
   cust_ai: { shirt: 0x9aa5b1, hair: 0x1f1f1f, acc: ['messy', 'glasses'] },
   cust_rich: { shirt: 0x1c1c28, hair: 0x2b2b2b, acc: ['sunglasses', 'tie'] },
+  cust_repair: { shirt: 0xd9a066, hair: 0x3a2a1e, acc: ['sweat'] },
+  cust_pcbang: { shirt: 0x3d6b4f, hair: 0x1a1a1a, acc: ['cap', 'glasses'] },
 };
 
 function drawCustomer(scene: Phaser.Scene, key: string) {
