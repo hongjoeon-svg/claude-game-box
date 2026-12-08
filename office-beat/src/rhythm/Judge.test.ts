@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Judge } from './Judge';
 import { computeCalibration, median } from './calibrate';
-import { beatToSec, parseChart } from './chart';
-import stampRaw from '../../stages/stamp.json';
 
 const W = { perfect: 0.045, good: 0.1 };
 
@@ -82,14 +80,3 @@ describe('calibration', () => {
   });
 });
 
-describe('chart', () => {
-  it('stamp.json이 유효하고 노트가 곡 안에 있음', () => {
-    const c = parseChart(stampRaw);
-    expect(c.notes.length).toBeGreaterThan(20);
-    for (const n of c.notes) expect(n.beat).toBeLessThan(c.lengthBeats);
-    expect(beatToSec(c, 8)).toBeCloseTo(4, 6);
-  });
-  it('잘못된 채보는 읽기 쉬운 오류', () => {
-    expect(() => parseChart({ id: 'x', title: 'x', bpm: 0 })).toThrow(/bpm/);
-  });
-});

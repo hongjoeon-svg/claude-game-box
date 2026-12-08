@@ -1,14 +1,13 @@
 {
+  "version": 1,
   "id": "stamp",
   "title": "결재 도장",
   "bpm": 120,
   "offsetMs": 0,
   "lengthBeats": 80,
-  "music": {
-    "type": "generated",
-    "preset": "stampGroove"
-  },
   "approachBeats": 2,
+  "order": 1,
+  "music": {"type":"generated","preset":"stampGroove"},
   "notes": [
     { "beat": 8, "type": "tap" },
     { "beat": 10, "type": "tap" },

@@ -2,19 +2,25 @@
 // 화면 위치는 매 프레임 clock.now()(오디오 시간)로 다시 계산한다. dt 누적 없음.
 
 import Phaser from 'phaser';
-import stampRaw from '../../stages/stamp.json';
-import { buildMusicEvents } from '../audio/music';
-import { Scheduler, type ScheduledEvent } from '../audio/Scheduler';
+import { SongPlayer } from '../audio/SongPlayer';
 import { paperCue, stampHit, thud } from '../audio/synth';
 import { COLORS, DEBUG, GAME_H, GAME_W, JUDGE_WINDOWS } from '../config';
 import { haptics } from '../platform/haptics';
 import { safeInsets, type Insets } from '../platform/safeArea';
-import { beatToSec, parseChart, secPerBeat, type Chart } from '../rhythm/chart';
+import { beatToSec, judgePoints, secPerBeat, type Chart } from '../rhythm/chart';
+import { getChart } from '../rhythm/charts';
 import { Judge, type TapResult } from '../rhythm/Judge';
 import { clock, debugInfo, engine, saveCalibration, taps } from '../services';
 import { button, fmtMs, setupCamera, text, toDesign } from '../ui/ui';
 
-type State = 'playing' | 'paused' | 'result';
+type State = 'loading' | 'playing' | 'paused' | 'result';
+
+export interface StageData {
+  /** 지정하면 이 채보로 플레이 (편집기 테스트 플레이) */
+  chart?: Chart;
+  /** 결과 화면에서 돌아갈 씬 */
+  returnTo?: string;
+}
 
 const HIT_X = GAME_W / 2;
 const BELT_Y = 600;
@@ -30,8 +36,9 @@ export class StageStampScene extends Phaser.Scene {
   private chart!: Chart;
   private judge!: Judge;
   private times: number[] = [];
-  private scheduler!: Scheduler;
-  private state: State = 'playing';
+  private player!: SongPlayer;
+  private state: State = 'loading';
+  private returnTo = 'Menu';
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private speed = 0;
   private endTime = 0;
@@ -57,9 +64,14 @@ export class StageStampScene extends Phaser.Scene {
     super('StageStamp');
   }
 
+  init(data: StageData): void {
+    this.chart = data?.chart ?? getChart('stamp');
+    this.returnTo = data?.returnTo ?? 'Menu';
+  }
+
   create(): void {
     setupCamera(this);
-    this.state = 'playing';
+    this.state = 'loading';
     this.papers.clear();
     this.nextSpawn = 0;
     this.combo = 0;
@@ -67,8 +79,8 @@ export class StageStampScene extends Phaser.Scene {
     this.drawnMood = NaN;
     this.stampAt = -1e9;
 
-    this.chart = parseChart(stampRaw);
-    this.times = this.chart.notes.map((n) => beatToSec(this.chart, n.beat));
+    // double은 탭 2개, hold는 누르는 순간만 판정 (놓는 판정은 3단계)
+    this.times = judgePoints(this.chart).map((p) => p.time);
     this.judge = new Judge(this.times, JUDGE_WINDOWS);
     const approachSec = this.chart.approachBeats * secPerBeat(this.chart);
     this.speed = (GAME_W + 60 - HIT_X) / approachSec;
@@ -80,13 +92,21 @@ export class StageStampScene extends Phaser.Scene {
     this.buildScene();
 
     // 음악 + 신호음(노트 approachBeats 박 앞에서 "슉")
-    const events: ScheduledEvent[] = buildMusicEvents(this.chart, engine);
-    for (const t of this.times) events.push({ t: t - approachSec, play: (w) => paperCue(engine.ctx, engine.sfx, w) });
-    this.scheduler = new Scheduler(engine, clock);
-    this.scheduler.load(events);
-    clock.sample();
-    clock.startSong(0.6);
-    this.scheduler.start();
+    this.player = new SongPlayer(engine, clock);
+    this.player.setExtraEvents(this.times.map((t) => ({ t: t - approachSec, play: (w, o) => paperCue(engine.ctx, o, w) })));
+    const loading = text(this, GAME_W / 2, 690, '음악 불러오는 중…', 18, { color: COLORS.sub }).setDepth(50);
+    this.player
+      .load(this.chart)
+      .then(() => {
+        if (!this.scene.isActive()) return;
+        loading.destroy();
+        this.player.play(0, 1, 0.6);
+        this.state = 'playing';
+      })
+      .catch((e: Error) => {
+        loading.setText(`${e.message}`).setColor(COLORS.accentCss).setWordWrapWidth(340);
+        button(this, GAME_W / 2, 780, 200, 52, '돌아가기', () => this.leave(), { size: 16 }).setDepth(50);
+      });
 
     const offTap = taps().on((perf, x, y) => this.onTap(perf, x, y));
     const onVis = () => {
@@ -101,7 +121,7 @@ export class StageStampScene extends Phaser.Scene {
       offTap();
       offState();
       document.removeEventListener('visibilitychange', onVis);
-      this.scheduler.stop();
+      this.player.stop();
       engine.userPaused = false;
     });
 
@@ -282,7 +302,7 @@ export class StageStampScene extends Phaser.Scene {
   update(): void {
     clock.sample();
     if (this.state !== 'playing') return;
-    this.scheduler.tick();
+    this.player.tick();
     const t = clock.now();
 
     // 입력 이벤트는 최대 1~2프레임 늦게 도착할 수 있다 → miss 선언을 그만큼 미룬다
@@ -322,6 +342,14 @@ export class StageStampScene extends Phaser.Scene {
     if (t > this.endTime) this.finish();
   }
 
+  private restart(): void {
+    this.scene.restart({ chart: this.chart, returnTo: this.returnTo } satisfies StageData);
+  }
+
+  private leave(): void {
+    this.scene.start(this.returnTo);
+  }
+
   private paperX(i: number, t: number): number {
     return HIT_X + (this.times[i] - t) * this.speed;
   }
@@ -351,7 +379,7 @@ export class StageStampScene extends Phaser.Scene {
     );
     c.add(
       button(this, GAME_W / 2, 510, 240, 56, '메뉴로', () => {
-        void engine.resumeFromPause().then(() => this.scene.start('Menu'));
+        void engine.resumeFromPause().then(() => this.leave());
       }, { size: 16 }),
     );
   }
@@ -359,7 +387,7 @@ export class StageStampScene extends Phaser.Scene {
   // ───────── 결과 ─────────
   private finish(): void {
     this.state = 'result';
-    this.scheduler.stop();
+    this.player.stop();
     const s = this.judge.stats();
     const cx = GAME_W / 2;
     const c = this.add.container(0, 0).setDepth(100);
@@ -381,11 +409,11 @@ export class StageStampScene extends Phaser.Scene {
       const newMs = Math.round((clock.offsetSec + mean) * 1000);
       c.add(
         button(this, cx, 510, 300, 52, `보정값에 반영 (${fmtMs(clock.offsetSec)} → ${fmtMs(newMs / 1000)})`, () => {
-          void saveCalibration(newMs).then(() => this.scene.restart());
+          void saveCalibration(newMs).then(() => this.restart());
         }, { size: 14 }),
       );
     }
-    c.add(button(this, cx - 75, 620, 130, 60, '다시', () => this.scene.restart(), { fill: COLORS.accent }));
-    c.add(button(this, cx + 75, 620, 130, 60, '메뉴', () => this.scene.start('Menu')));
+    c.add(button(this, cx - 75, 620, 130, 60, '다시', () => this.restart(), { fill: COLORS.accent }));
+    c.add(button(this, cx + 75, 620, 130, 60, this.returnTo === 'Editor' ? '편집으로' : '메뉴', () => this.leave()));
   }
 }

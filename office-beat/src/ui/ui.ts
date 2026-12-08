@@ -68,13 +68,36 @@ export function button(
   const c = scene.add.container(x, y, [g, t]);
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });
-  c.on('pointerdown', () => c.setScale(0.96));
-  c.on('pointerout', () => c.setScale(1));
+  // 누른 것도 이 버튼이어야 동작 (이전 화면에서 누른 손가락을 떼는 순간 새 화면 버튼이 눌리는 문제 방지)
+  let armed = false;
+  c.on('pointerdown', () => {
+    armed = true;
+    c.setScale(0.96);
+  });
+  c.on('pointerout', () => {
+    armed = false;
+    c.setScale(1);
+  });
   c.on('pointerup', () => {
     c.setScale(1);
+    if (!armed) return;
+    armed = false;
     onClick();
   });
   return c;
+}
+
+export function setButtonLabel(b: Phaser.GameObjects.Container, label: string): void {
+  (b.list[1] as Phaser.GameObjects.Text).setText(label);
+}
+
+/** 잠깐 떴다 사라지는 안내 문구 */
+export function toast(scene: Phaser.Scene, msg: string, y = 140, ms = 1800): void {
+  const t = text(scene, GAME_W / 2, y, msg, 15, { wrap: 330 }).setDepth(200);
+  const bg = scene.add
+    .rectangle(GAME_W / 2, y, Math.min(350, t.width + 28), t.height + 16, 0x000000, 0.75)
+    .setDepth(199);
+  scene.tweens.add({ targets: [t, bg], alpha: 0, delay: ms, duration: 300, onComplete: () => { t.destroy(); bg.destroy(); } });
 }
 
 export function fmtMs(sec: number): string {
