@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ROUND_TARGETS } from '../src/core/balance';
 import { createRound, finishRound, playCard, isRoundOver } from '../src/core/round';
 import { RELIC_IDS, RELICS, type RelicId } from '../src/core/relics';
 import {
@@ -40,7 +41,7 @@ describe('런', () => {
     const run = { ...createRun(5), relics: ['big_hand'] as RelicId[] };
     const { run: next, config } = nextRoundConfig(run);
     expect(next.rng).not.toBe(run.rng);
-    expect(config.target).toBe(100);
+    expect(config.target).toBe(ROUND_TARGETS[0]);
     const round = createRound(config);
     expect(round.hand).toHaveLength(9); // 큰손
     expect(round.money).toBe(4);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { textStyle } from '../layout';
 
 /** 둥근 버튼. toggle 모드면 눌림 상태를 유지 */
@@ -27,6 +28,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.on('pointerout', () => this.setScale(1));
     this.on('pointerup', () => {
       this.setScale(1);
+      sound.play('click');
       onClick(this);
     });
     this.redraw();

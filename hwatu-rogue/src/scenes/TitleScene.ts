@@ -4,7 +4,9 @@ import { session } from '../game/session';
 import { H, W, safeInsets, setupCamera, textStyle } from '../layout';
 import { CARD_RATIO, cardTextureKey } from '../render/CardRenderer';
 import { Button } from '../ui/Button';
+import { showHelp } from '../ui/Help';
 import { flashMessage, showModal } from '../ui/Modal';
+import { showSettings } from '../ui/Settings';
 
 const FAN = ['m01_gwang', 'm03_gwang', 'm08_gwang', 'm11_gwang', 'm12_gwang'];
 
@@ -15,6 +17,7 @@ export class TitleScene extends Phaser.Scene {
 
   create() {
     setupCamera(this);
+    this.cameras.main.fadeIn(300, 0, 0, 0);
     const inset = safeInsets();
     this.add.rectangle(W / 2, H / 2, W, H, 0x123d22);
     this.add.circle(W / 2, H * 0.3, 190, 0x1e5631, 0.6);
@@ -46,7 +49,21 @@ export class TitleScene extends Phaser.Scene {
     }
     new Button(this, W / 2, y, bw, 54, '🎴 새 런', () => this.onNewRun(), { off: 0xc62828, on: 0xc62828 });
     y += 64;
-    new Button(this, W / 2, y, bw, 48, '📖 도감', () => this.scene.start('Collection'));
+    const sw = (bw - 16) / 3;
+    new Button(this, W / 2 - sw - 8, y, sw, 48, '📚 도감', () => this.scene.start('Collection'));
+    new Button(this, W / 2, y, sw, 48, '❓ 도움말', () => showHelp(this));
+    new Button(this, W / 2 + sw + 8, y, sw, 48, '⚙️ 설정', () =>
+      showSettings(this, [
+        {
+          label: '🎓 튜토리얼 다시 보기',
+          onClick: () => {
+            session.profile = { ...session.profile, tutorialSeen: false };
+            void session.saveProfile();
+            flashMessage(this, '다음 새 런 1판에서 튜토리얼이 나와요', H / 2, '#ffe082');
+          },
+        },
+      ]),
+    );
     y += 70;
 
     // 기록
@@ -57,7 +74,7 @@ export class TitleScene extends Phaser.Scene {
       `런 ${p.runs}회 · 엔딩 ${p.wins}회`,
     ].join('\n');
     this.add.text(W / 2, Math.min(y, H - inset.bottom - 80), rec, textStyle(13, '#a5d6a7', { align: 'center', lineSpacing: 6 })).setOrigin(0.5, 0);
-    this.add.text(W / 2, H - inset.bottom - 14, 'v0.4 · 오프라인 · 광고 없음', textStyle(10, '#5f8f6a')).setOrigin(0.5, 1);
+    this.add.text(W / 2, H - inset.bottom - 14, 'v0.5 · 오프라인 · 광고 없음', textStyle(10, '#5f8f6a')).setOrigin(0.5, 1);
   }
 
   private async onContinue() {

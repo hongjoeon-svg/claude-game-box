@@ -36,6 +36,7 @@ export class CollectionScene extends Phaser.Scene {
 
   create() {
     setupCamera(this);
+    this.cameras.main.fadeIn(200, 0, 0, 0);
     this.tabBtns.clear();
     const inset = safeInsets();
     this.add.rectangle(W / 2, H / 2, W, H, 0x1a2a33);

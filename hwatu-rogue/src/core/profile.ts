@@ -16,6 +16,16 @@ export interface Profile {
   /** 한 번이라도 완성한 족보 */
   seenYaku: YakuId[];
   bossesBeaten: BossId[];
+  /** 설정 (기록과 같이 저장) */
+  settings: Settings;
+  /** 첫 판 튜토리얼을 봤는지 */
+  tutorialSeen: boolean;
+}
+
+export interface Settings {
+  sfx: boolean;
+  music: boolean;
+  haptics: boolean;
 }
 
 export const DEFAULT_PROFILE: Readonly<Profile> = {
@@ -27,6 +37,8 @@ export const DEFAULT_PROFILE: Readonly<Profile> = {
   seenRelics: [],
   seenYaku: [],
   bossesBeaten: [],
+  settings: { sfx: true, music: true, haptics: true },
+  tutorialSeen: false,
 };
 
 /** 첫 엔딩을 보면 해금되는 부적 (그 전에는 상점에 안 나옴) */

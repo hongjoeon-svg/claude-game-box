@@ -28,10 +28,12 @@ export const YAKU_LEVEL_BONUS: Record<YakuId, { chips: number; mult: number }> =
 export const MAX_ASSIGNMENT_COMBOS = 4096;
 
 /**
- * 판별 목표 점수 (1판부터). 2단계에서는 클리어하면 다음 값으로 올라감.
- * 기준: 간단한 전략 시뮬레이션(npm run sim)에서 한 판 점수 중앙값 ≈ 100
+ * 판별 목표 점수 (1판부터). 3·6·8판은 보스판이라 오르는 폭을 줄여 둠.
+ * 기준: 런 시뮬레이션(npm run sim:run)에서 단순한 봇이
+ *   1판 탈락 ≈4%, 3판(첫 보스)까지 ≈80%, 평균 4판, 엔딩 ≈8%.
+ *   사람은 짝 고르기·스톱 판단·상점 선택을 훨씬 잘하므로 실제로는 더 쉬움.
  */
-export const ROUND_TARGETS = [100, 140, 200, 260, 340, 450, 600, 800];
+export const ROUND_TARGETS = [55, 80, 100, 140, 180, 220, 290, 360];
 
 export function targetForRound(roundIndex: number): number {
   const last = ROUND_TARGETS[ROUND_TARGETS.length - 1];

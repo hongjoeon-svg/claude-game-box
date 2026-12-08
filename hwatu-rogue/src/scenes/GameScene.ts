@@ -1,7 +1,12 @@
-// 한 판 플레이 화면 (2단계) + 보스·이어하기·엔딩 (4단계).
+// 한 판 플레이 화면 (2단계) + 보스·이어하기·엔딩 (4단계) + 소리·튜토리얼·연출 (5단계).
 // 위에서부터: HUD → 먹은 패(광/열끗/띠/피) → 바닥패(월별 12칸) → 점수 패널(+더미) → 손패(2줄) → 버튼
 // 손패를 끌어서 바닥에 놓거나, 탭해서 고른 뒤 한 번 더 탭(또는 짝 카드 탭)하면 냄.
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
+import { haptics } from '../platform/haptics';
+import { showCoach } from '../ui/Coach';
+import { showHelp } from '../ui/Help';
+import { showSettings } from '../ui/Settings';
 import { targetForRound } from '../core/balance';
 import { RELICS, RARITY_LABEL, type RelicId } from '../core/relics';
 import type { BossId } from '../core/bosses';
@@ -112,6 +117,7 @@ export class GameScene extends Phaser.Scene {
     this.busy = false;
     this.selected = null;
     setupCamera(this);
+    this.cameras.main.fadeIn(220, 0, 0, 0);
     this.input.dragDistanceThreshold = 6;
     this.L = this.computeLayout();
     this.buildStatic();
@@ -309,6 +315,7 @@ export class GameScene extends Phaser.Scene {
           this.time.delayedCall(i * 45, async () => {
             const sp = this.sprites.get(uid)!;
             const pos = handSet.has(uid) ? this.handPos(this.vHand.indexOf(uid)) : this.floorPosFor(uid);
+            sound.play('deal');
             await this.tweenTo(sp, { x: pos.x, y: pos.y, scale: pos.scale }, 260);
             await sp.flipUp(160);
             resolve();
@@ -319,14 +326,68 @@ export class GameScene extends Phaser.Scene {
       this.layoutFloor(0);
       this.refreshHints();
       if (isRoundOver(this.state)) void this.finish();
+      else if (!session.profile.tutorialSeen && session.run.roundIndex === 0) this.showTutorial();
       else this.busy = false;
     });
+  }
+
+  /** 첫 판 튜토리얼: 화면 각 부분을 차례로 비추며 설명 */
+  private showTutorial() {
+    const L = this.L;
+    const handBottom = L.handY + L.handH * 2 + L.handGap;
+    showCoach(
+      this,
+      [
+        {
+          title: '화투 로그에 오신 걸 환영해요!',
+          text: '손패를 내서 고스톱 족보를 모으고,\n목표 점수를 넘기면 판을 깨요.\n한 판은 5턴이에요.',
+        },
+        {
+          rect: { x: 4, y: L.handY - 6, w: W - 8, h: handBottom - L.handY + 12 },
+          title: '손패',
+          text: '카드를 바닥으로 끌어다 놓거나,\n탭해서 고른 뒤 한 번 더 탭하면 내요.\n초록 테두리 = 바닥에 같은 월이 있는 카드',
+        },
+        {
+          rect: { x: 4, y: L.floorY - 2, w: W - 8, h: L.slotH * 2 + 8 },
+          title: '바닥',
+          text: '낸 카드와 같은 월을 먹어요.\n그다음 더미에서 1장을 뒤집어\n같은 월이 있으면 그것도 먹어요.',
+        },
+        {
+          rect: { x: 4, y: L.capY - 2, w: W - 8, h: L.capH + 4 },
+          title: '먹은 패',
+          text: '광 · 열끗 · 띠 · 피로 정리돼요.\n이걸로 족보가 만들어져요.',
+        },
+        {
+          rect: { x: 4, y: L.panelY - 2, w: W - 8, h: L.panelH + 4 },
+          title: '점수 = 칩 × 배율',
+          text: '먹은 카드마다 칩이 쌓이고,\n완성한 족보 점수가 배율에 더해져요.\n아래 막대가 다 차면 목표 달성!',
+        },
+        {
+          rect: { x: W / 2 + 4, y: L.btnY - 2, w: W / 2 - 10, h: 48 },
+          title: '스톱',
+          text: '목표를 넘겼으면 일찍 끝내도 돼요.\n남은 턴만큼 돈을 더 받아요.',
+        },
+        {
+          title: '이제 시작!',
+          text: '판을 깨면 상점에서 부적을 사서\n점수를 키워요. 3·6판은 보스, 8판은 최종 보스!\n\n족보 목록은 ☰ 메뉴 → 도움말에서 볼 수 있어요.',
+        },
+      ],
+      () => {
+        session.profile = { ...session.profile, tutorialSeen: true };
+        void session.saveProfile();
+        this.busy = false;
+      },
+    );
   }
 
   private showBossInfo(onClose?: () => void) {
     if (!this.boss) return;
     const b = bossDef(this.boss);
     const final = isFinalRound(session.run.roundIndex);
+    if (onClose) {
+      sound.play('boss');
+      haptics.impact('heavy');
+    }
     showModal(this, {
       icon: b.icon,
       title: `${final ? '최종 보스' : '보스'} · ${b.name}`,
@@ -337,12 +398,22 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private goTitle() {
+    this.cameras.main.fadeOut(180, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Title'));
+  }
+
   private showMenu() {
     showModal(this, {
       icon: '⏸',
       title: '일시정지',
       body: '진행 상황은 턴마다 자동 저장돼요.\n타이틀의 「이어하기」로 돌아올 수 있어요.',
-      buttons: [{ label: '계속하기' }, { label: '타이틀로', color: 0x6d4c41, onClick: () => void this.scene.start('Title') }],
+      buttons: [
+        { label: '📖 도움말', onClick: () => void this.time.delayedCall(10, () => showHelp(this)) },
+        { label: '⚙️ 설정', onClick: () => void this.time.delayedCall(10, () => showSettings(this)) },
+        { label: '계속하기', color: 0x2e7d32 },
+        { label: '타이틀로', color: 0x6d4c41, onClick: () => this.goTitle() },
+      ],
     });
   }
 
@@ -565,6 +636,8 @@ export class GameScene extends Phaser.Scene {
           this.vFloor.push(ev.card.uid);
           this.sprites.get(ev.card.uid)!.removeAllListeners().removeInteractive();
           this.makeFloorInteractive(this.sprites.get(ev.card.uid)!);
+          this.time.delayedCall(200, () => sound.play('place'));
+          haptics.impact('light');
           await Promise.all([this.layoutFloor(260), this.layoutHand(260)]);
           break;
         }
@@ -575,6 +648,7 @@ export class GameScene extends Phaser.Scene {
           this.makeFloorInteractive(sp);
           this.pileText.setText(String(this.state.drawPile.length - 1));
           await this.tweenTo(sp, { y: this.L.pileY - 40, scale: this.L.floorW / this.L.handW }, 140);
+          sound.play('flip');
           await sp.flipUp(200);
           await this.wait(120);
           this.vFloor.push(ev.card.uid);
@@ -582,12 +656,19 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'jjok':
+          sound.play('jjok');
+          haptics.impact('medium');
           await this.toast('쪽!', '#4fc3f7');
           break;
         case 'ppeok':
+          sound.play('ppeok');
+          haptics.impact('heavy');
+          this.cameras.main.shake(180, 0.006);
           await this.toast('뻑!', '#ef5350');
           break;
         case 'ttadak':
+          sound.play('ttadak');
+          haptics.impact('medium');
           await this.toast('따닥!', '#ffd54f');
           break;
         case 'capture': {
@@ -595,6 +676,7 @@ export class GameScene extends Phaser.Scene {
           const ids = new Set(ev.cards.map((c) => c.uid));
           this.vFloor = this.vFloor.filter((u) => !ids.has(u));
           this.vCaptured.push(...ev.cards.map((c) => c.uid));
+          this.time.delayedCall(260, () => sound.play('capture'));
           await Promise.all([this.layoutFloor(240), this.layoutCaptured(320)]);
           break;
         }
@@ -634,6 +716,7 @@ export class GameScene extends Phaser.Scene {
   private onStop() {
     if (this.busy || isRoundOver(this.state)) return;
     if (this.state.turnsLeft === this.state.turnsTotal) {
+      sound.play('error');
       void this.toast('한 장은 내야 해요', '#ffffff');
       return;
     }
@@ -705,6 +788,8 @@ export class GameScene extends Phaser.Scene {
       r.steps.forEach((s, i) => {
         this.time.delayedCall(i * stepMs, () => {
           this.setScoreTexts(s.chips, s.mult, null);
+          sound.play(s.op === 'chips' ? 'chip' : s.op, i);
+          if (s.op === 'xmult') this.cameras.main.shake(120, 0.004);
           const target = s.op === 'chips' ? this.chipsText : this.multText;
           this.tweens.add({ targets: target, scale: { from: 1.5, to: 1 }, duration: stepMs * 0.9, ease: 'Back.Out' });
           this.yakuText.setText(`${s.label}  ${s.op === 'chips' ? '칩' : '배율'} ${s.op === 'xmult' ? '×' : '+'}${s.amount}`);
@@ -731,7 +816,13 @@ export class GameScene extends Phaser.Scene {
           },
           onComplete: () => {
             this.refreshScore(r);
+            sound.play('total');
             this.tweens.add({ targets: this.totalText, scale: { from: 1.6, to: 1 }, duration: 420, ease: 'Back.Out' });
+            // 목표의 2배 이상이면 화면 흔들기
+            if (r.total >= this.state.target * 2) {
+              this.cameras.main.shake(260, 0.008);
+              haptics.impact('heavy');
+            }
             resolve();
           },
         });
@@ -754,6 +845,10 @@ export class GameScene extends Phaser.Scene {
     const s = this.state;
     const run = session.run;
     const reward = cleared ? computeReward(run, s, score.total) : null;
+    const newBest = score.total > session.profile.bestScore && session.profile.bestScore > 0;
+    sound.play(cleared ? 'clear' : 'fail');
+    haptics.impact(cleared ? 'medium' : 'heavy');
+    if (cleared) this.confetti();
     // 기록·도감 갱신. 실패하면 이어하기 삭제
     session.profile = noteRound(session.profile, {
       score: score.total,
@@ -766,6 +861,7 @@ export class GameScene extends Phaser.Scene {
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive();
     const pw = W - 50;
     const lines: string[] = [];
+    if (newBest) lines.push('🏆 최고 점수 갱신!');
     lines.push(score.yaku.length ? score.yaku.map((y) => y.label).join(' · ') : '족보 없음');
     const extra: string[] = [];
     if (s.stats.jjok) extra.push(`쪽 ${s.stats.jjok}`);
@@ -815,7 +911,10 @@ export class GameScene extends Phaser.Scene {
             const before = session.run;
             session.run = applyClear(before, reward);
             if (justReachedEnding(before, session.run)) this.showEnding();
-            else this.scene.start('Shop');
+            else {
+              this.cameras.main.fadeOut(180, 0, 0, 0);
+              this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+            }
           },
           { off: 0x2e7d32, on: 0x2e7d32 },
         ),
@@ -823,7 +922,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       const hw = (pw - 60 - 10) / 2;
       btns.push(
-        new Button(this, W / 2 - hw / 2 - 5, top + ph - 40, hw, 48, '🏠 타이틀로', () => this.scene.start('Title'), {
+        new Button(this, W / 2 - hw / 2 - 5, top + ph - 40, hw, 48, '🏠 타이틀로', () => this.goTitle(), {
           off: 0x5d4037,
           on: 0x5d4037,
         }),
@@ -836,7 +935,8 @@ export class GameScene extends Phaser.Scene {
           '새 런 시작',
           () => {
             session.newRun();
-            this.scene.restart();
+            this.cameras.main.fadeOut(180, 0, 0, 0);
+            this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart());
           },
           { off: 0xc62828, on: 0xc62828 },
         ),
@@ -856,6 +956,10 @@ export class GameScene extends Phaser.Scene {
     this.overlay?.destroy();
     this.overlay = undefined;
     this.cameras.main.flash(400, 255, 236, 179);
+    sound.play('ending');
+    haptics.impact('heavy');
+    this.confetti(160);
+    this.time.delayedCall(700, () => this.confetti(120));
     const run = session.run;
     const lines = [
       `${run.roundIndex}판을 모두 깼어요!`,
@@ -882,5 +986,29 @@ export class GameScene extends Phaser.Scene {
         { label: '무한 모드 ▶', color: 0x2e7d32, onClick: () => void this.scene.start('Shop') },
       ],
     });
+  }
+
+  /** 꽃잎(색종이) 터뜨리기. 텍스처는 처음 한 번 코드로 만듦 */
+  private confetti(count = 90) {
+    if (!this.textures.exists('petal')) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      g.fillStyle(0xffffff).fillEllipse(8, 5, 16, 10);
+      g.generateTexture('petal', 16, 10);
+      g.destroy();
+    }
+    const em = this.add.particles(W / 2, this.L.panelY, 'petal', {
+      speed: { min: 180, max: 460 },
+      angle: { min: 200, max: 340 },
+      gravityY: 520,
+      lifespan: 1700,
+      rotate: { min: 0, max: 360 },
+      scale: { start: 0.9, end: 0.4 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xef5350, 0xffd54f, 0x69f0ae, 0x4fc3f7, 0xf48fb1, 0xffffff],
+      emitting: false,
+    });
+    em.setDepth(1500);
+    em.explode(count);
+    this.time.delayedCall(2000, () => em.destroy());
   }
 }

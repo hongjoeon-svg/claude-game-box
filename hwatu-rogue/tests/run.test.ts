@@ -62,9 +62,9 @@ describe('보스 효과', () => {
     expect(s.hand).toHaveLength(6);
   });
 
-  it('바닥 축소: 바닥 4장', () => {
+  it('바닥 축소: 바닥 6장', () => {
     const s = createRound({ seed: 1, target: 100, modifiers: [BOSSES.narrow_floor] });
-    expect(s.floor).toHaveLength(4);
+    expect(s.floor).toHaveLength(6);
   });
 
   it('턴 단축: 4턴', () => {
@@ -175,5 +175,19 @@ describe('저장·이어하기', () => {
     await c.init();
     expect(c.hasSave).toBe(false);
     expect(await c.continueRun()).toBeNull();
+  });
+
+  it('Session: 설정·튜토리얼 여부는 프로필과 같이 저장', async () => {
+    const store = new JsonStore(new MemoryStore());
+    const a = new Session(store);
+    await a.init();
+    expect(a.profile.settings).toEqual({ sfx: true, music: true, haptics: true });
+    await a.updateSettings({ music: false });
+    a.profile = { ...a.profile, tutorialSeen: true };
+    await a.saveProfile();
+    const b = new Session(store);
+    await b.init();
+    expect(b.profile.settings.music).toBe(false);
+    expect(b.profile.tutorialSeen).toBe(true);
   });
 });

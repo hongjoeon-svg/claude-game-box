@@ -53,9 +53,9 @@ export const BOSSES = {
     id: 'narrow_floor',
     name: '좁은 방석',
     icon: '🪑',
-    description: '바닥패 4장으로 시작',
+    description: '바닥패 -2장 (기본 6장)',
     adjustRound: (s) => {
-      s.floorSize = Math.min(s.floorSize, 4);
+      s.floorSize -= 2;
     },
   }),
   dan_blind: boss({
@@ -85,8 +85,8 @@ export const BOSSES = {
     id: 'chip_tax',
     name: '자릿세',
     icon: '💸',
-    description: '모든 카드 칩이 절반 (내림)',
-    adjustCardChips: (chips) => Math.floor(chips / 2),
+    description: '모든 카드 칩 -30% (내림)',
+    adjustCardChips: (chips) => Math.floor(chips * 0.7),
   }),
   seal_relic: boss({
     id: 'seal_relic',
@@ -102,10 +102,10 @@ export const BOSSES = {
     name: '황소 고집',
     icon: '🐂',
     final: true,
-    description: '모든 족보 점수 -1, 피 점수가 11장부터',
+    description: '모든 족보 점수 -1, 피 점수가 12장부터',
     adjustYakuPoints: (points) => points - 1,
     rules: (r) => {
-      r.piMin = Math.max(r.piMin, 11);
+      r.piMin = Math.max(r.piMin, 12);
     },
   }),
   final_storm: boss({
@@ -113,9 +113,9 @@ export const BOSSES = {
     name: '폭풍우',
     icon: '🌪️',
     final: true,
-    description: '손패 -2장, 바닥패 -2장, 턴 -1',
+    description: '손패 -1장, 바닥패 -2장, 턴 -1',
     adjustRound: (s) => {
-      s.handSize -= 2;
+      s.handSize -= 1;
       s.floorSize -= 2;
       s.turns -= 1;
     },
@@ -125,8 +125,8 @@ export const BOSSES = {
     name: '세리',
     icon: '🧾',
     final: true,
-    description: '모든 카드 칩 절반, 쌍피 무효',
-    adjustCardChips: (chips) => Math.floor(chips / 2),
+    description: '모든 카드 칩 -30%, 쌍피 무효',
+    adjustCardChips: (chips) => Math.floor(chips * 0.7),
     adjustRole: (role) => (role.kind === 'pi' && role.piValue > 1 ? { ...role, piValue: 1 } : role),
   }),
 } satisfies Record<string, BossDef>;

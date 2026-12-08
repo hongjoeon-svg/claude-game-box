@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:site": "npm run build -- --outDir play --emptyOutDir",
-    "sim": "vite-node scripts/simulate.ts"
+    "sim": "vite-node scripts/simulate.ts",
+    "sim:run": "vite-node scripts/simulate-run.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

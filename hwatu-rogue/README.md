@@ -19,7 +19,8 @@ npm run dev     # 개발 서버 → 브라우저에서 http://localhost:5173
 | `npm run typecheck` | 타입 검사 |
 | `npm run build` | `dist/` 에 배포용 빌드 (Capacitor `webDir`) |
 | `npm run build:site` | `play/` 에 빌드 (게임 박스 사이트용) |
-| `npm run sim` | 간단한 전략으로 2000판 돌려 점수 분포 확인 (목표 점수 조정용) |
+| `npm run sim` | 간단한 전략으로 2000판 돌려 한 판 점수 분포 확인 |
+| `npm run sim:run` | 봇이 런 전체(8판)를 1000번 돌려 판별 탈락률·보스별 클리어율 확인 (목표 점수 조정용, `TARGETS=55,80,… npm run sim:run` 으로 실험) |
 
 개발용 주소 옵션:
 
@@ -49,11 +50,12 @@ src/
   data/
     cards.json         화투 48장
     art-manifest.json  카드 id → 이미지 파일 (비어 있으면 코드로 그린 카드)
-  platform/    저장소(localStorage → Capacitor Preferences 교체 지점), safe area
+  platform/    저장소(localStorage → Capacitor Preferences 교체 지점), 진동(→ Capacitor Haptics), safe area
+  audio/       효과음·배경음 (Web Audio 합성, 파일로 교체 가능)
   render/      카드 텍스처 (이미지 or 코드 그림)
   game/        세션: 진행 중인 런 + 프로필, 저장·불러오기
   scenes/      Phaser 씬 (Boot / Title / Game / Shop / Collection / Debug)
-  ui/          버튼 등
+  ui/          버튼·창·부적 줄·덱 보기·튜토리얼·도움말·설정
 public/assets/cards/   직접 만든 카드 이미지 넣는 곳
 tests/                 단위 테스트
 ```
@@ -67,7 +69,7 @@ tests/                 단위 테스트
 - 따닥: 바닥 2장 중 하나와 짝 + 뒤집은 패도 같은 월 → 4장 모두 먹음
 - 바닥에 같은 월이 2장이면 끌어다 놓은 카드(또는 탭한 카드)를 먹고, 고르지 않으면 점수가 높은 쪽 자동
 - 스톱: 언제든 그 자리에서 점수 확정 (남은 턴은 "남은 턴당 +칩" 같은 부적에 쓰임)
-- 목표 점수: 1판 100점부터 `src/core/balance.ts` 의 `ROUND_TARGETS`
+- 목표 점수: 1판 55점부터 `src/core/balance.ts` 의 `ROUND_TARGETS`
 
 ## 조작
 
@@ -100,8 +102,8 @@ tests/                 단위 테스트
 
 | 분류 | 보스 |
 |---|---|
-| 일반 | 쌍피 무효 · 광 점수 절반 · 빈손(손패 -2) · 조급증(턴 -1) · 좁은 방석(바닥 4장) · 끊어진 실(단 족보 없음) · 사냥 금지(열끗 족보 없음) · 깐깐한 셈(피 12장부터) · 자릿세(카드 칩 절반) · 봉인(맨 왼쪽 부적 꺼짐) |
-| 최종 | 황소 고집(모든 족보 -1, 피 11장부터) · 폭풍우(손패·바닥 -2, 턴 -1) · 세리(칩 절반 + 쌍피 무효) |
+| 일반 | 쌍피 무효 · 광 점수 절반 · 빈손(손패 -2) · 조급증(턴 -1) · 좁은 방석(바닥 -2장) · 끊어진 실(단 족보 없음) · 사냥 금지(열끗 족보 없음) · 깐깐한 셈(피 12장부터) · 자릿세(카드 칩 -30%) · 봉인(맨 왼쪽 부적 꺼짐) |
+| 최종 | 황소 고집(모든 족보 -1, 피 12장부터) · 폭풍우(손패 -1, 바닥 -2, 턴 -1) · 세리(칩 -30% + 쌍피 무효) |
 
 ### 부적 25종
 
@@ -122,8 +124,39 @@ tests/                 단위 테스트
 - 국진·와일드 광·복사 패는 최종 점수가 가장 높은 쪽으로 자동 배정
 - 박·흔들기는 없음 (상대가 없는 게임)
 
+## 소리·튜토리얼·밸런스 (5단계)
+
+- **소리**: 음원 파일 없이 Web Audio 로 합성 (5음계 현 뜯는 소리 + 북). 카드 내기·뒤집기·먹기, 쪽/뻑/따닥, 점수 단계마다 음이 올라가는 효과음, 클리어·실패·보스·엔딩, 잔잔한 배경음
+- **설정**(타이틀 ⚙️, 판·상점 ☰ 메뉴): 효과음 / 음악 / 진동 켜기·끄기 (자동 저장)
+- **튜토리얼**: 첫 런 1판에서 화면 각 부분(손패·바닥·먹은 패·점수·스톱)을 차례로 비추며 설명. 설정에서 다시 보기 가능
+- **도움말**(❓ / ☰): 한 판 진행 · 족보 · 점수 · 런과 상점 4쪽
+- **연출**: 화면 전환 페이드, 뻑·배율 곱하기·목표 2배 달성 시 화면 흔들림, 클리어·엔딩 꽃잎, 최고 점수 갱신 표시
+- **밸런스**: 목표 점수 `55 → 80 → 100(보스) → 140 → 180 → 220(보스) → 290 → 360(최종)`, 이후 ×1.35씩.
+  런 시뮬레이션 봇 기준 1판 탈락 4%, 평균 4판, 엔딩 8% (사람은 훨씬 잘함).
+  너무 세던 보스 완화: 좁은 방석(바닥 4장 → -2장), 자릿세·세리(칩 절반 → -30%), 폭풍우(손패 -2 → -1). 황소 고집은 피 12장부터로 강화
+
+### 효과음 교체
+
+`src/data/sound-manifest.json` 의 `sounds` 에 `"이름": "파일"` 을 적고 `public/assets/sfx/` 에 파일을 넣으면 그 소리만 파일로 재생됩니다.
+이름: `click deal place flip capture chip mult xmult total clear fail buy sell boss jjok ppeok ttadak ending error`
+
+```json
+{ "basePath": "assets/sfx/", "sounds": { "place": "card_slap.mp3", "clear": "clear.mp3" } }
+```
+
 ## 카드 이미지 교체
 
 1. `public/assets/cards/m01_gwang.png` 처럼 파일 추가 (권장 180×279)
 2. `src/data/art-manifest.json` 의 `cards` 에 `"m01_gwang": "m01_gwang.png"` 추가
 3. 등록 안 된 카드는 계속 코드로 그린 카드로 나옴
+
+## iOS 빌드 (Mac + Xcode 필요)
+
+게임은 완전히 오프라인으로 동작하므로 `dist/` 를 그대로 앱에 넣으면 됩니다.
+
+1. Capacitor 설치: `npm i @capacitor/core @capacitor/ios @capacitor/preferences @capacitor/haptics` 와 `npm i -D @capacitor/cli`
+2. 교체 지점 두 곳
+   - `src/platform/storage.ts`: `LocalStorageStore` 대신 `Preferences.get/set/remove` 를 쓰는 `KeyValueStore` 구현
+   - `src/platform/haptics.ts`: `navigator.vibrate` 대신 `Haptics.impact({ style })`
+3. `npm run build` → `npx cap add ios` → `npx cap sync ios` → `npx cap open ios`
+4. Xcode 에서 세로 고정(Portrait), 앱 아이콘·이름 설정, 서명 후 실행

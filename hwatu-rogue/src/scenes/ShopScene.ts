@@ -1,5 +1,8 @@
 // 상점 (3단계) + 다음 보스 미리 보기·저장 (4단계). 판 클리어 후 돈으로 부적 / 특수 패 / 족보 강화권을 사고, 카드를 뺌.
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
+import { showHelp } from '../ui/Help';
+import { showSettings } from '../ui/Settings';
 import { targetForRound, YAKU_LEVEL_BONUS } from '../core/balance';
 import { getCardDef } from '../core/cards';
 import { RARITY_LABEL, RELICS, type RelicId } from '../core/relics';
@@ -49,6 +52,7 @@ export class ShopScene extends Phaser.Scene {
 
   create() {
     setupCamera(this);
+    this.cameras.main.fadeIn(220, 0, 0, 0);
     const inset = safeInsets();
     // 이어하기로 불러온 상점이면 그대로, 아니면 새로 진열
     const resumed = session.resumeShop;
@@ -72,7 +76,12 @@ export class ShopScene extends Phaser.Scene {
         icon: '⏸',
         title: '일시정지',
         body: '상점 상태는 자동 저장돼요.\n타이틀의 「이어하기」로 돌아올 수 있어요.',
-        buttons: [{ label: '계속하기' }, { label: '타이틀로', color: 0x6d4c41, onClick: () => void this.scene.start('Title') }],
+        buttons: [
+          { label: '📖 도움말', onClick: () => void this.time.delayedCall(10, () => showHelp(this)) },
+          { label: '⚙️ 설정', onClick: () => void this.time.delayedCall(10, () => showSettings(this)) },
+          { label: '계속하기', color: 0x2e7d32 },
+          { label: '타이틀로', color: 0x6d4c41, onClick: () => void this.scene.start('Title') },
+        ],
       }),
     );
     y += 38;
@@ -128,7 +137,10 @@ export class ShopScene extends Phaser.Scene {
       W - PAD * 2,
       52,
       '다음 판 ▶',
-      () => this.scene.start('Game'),
+      () => {
+        this.cameras.main.fadeOut(180, 0, 0, 0);
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Game'));
+      },
       { off: 0x2e7d32, on: 0x2e7d32 },
     );
 
@@ -205,6 +217,7 @@ export class ShopScene extends Phaser.Scene {
     if (item.sold) return;
     const reason = cannotBuy(session.run, this.shop, index);
     if (reason) {
+      sound.play('error');
       flashMessage(this, reason, H / 2, '#ffab91');
       return;
     }
@@ -219,6 +232,7 @@ export class ShopScene extends Phaser.Scene {
         filter: (c) => enhanceTargets(session.run, special).some((t) => t.uid === c.uid),
         onPick: (c) => {
           this.apply(() => buyItem(session.run, this.shop, index, c.uid));
+          sound.play('buy');
           flashMessage(this, `${getCardDef(c.defId).name} → ${info.name}`, H / 2, '#ce93d8');
         },
       });
@@ -236,6 +250,7 @@ export class ShopScene extends Phaser.Scene {
           color: 0xf9a825,
           onClick: () => {
             this.apply(() => buyItem(session.run, this.shop, index));
+            sound.play('buy');
             this.cameras.main.flash(120, 255, 213, 79);
           },
         },
@@ -245,15 +260,18 @@ export class ShopScene extends Phaser.Scene {
 
   private onReroll() {
     if (session.run.money < this.shop.rerollCost) {
+      sound.play('error');
       flashMessage(this, '돈이 부족해요', H / 2, '#ffab91');
       return;
     }
     this.apply(() => rerollShop(session.run, this.shop));
+    sound.play('deal');
   }
 
   private onRemove() {
     const reason = cannotRemove(session.run, this.shop);
     if (reason) {
+      sound.play('error');
       flashMessage(this, reason, H / 2, '#ffab91');
       return;
     }
@@ -281,7 +299,11 @@ export class ShopScene extends Phaser.Scene {
         { label: '◀ 앞으로', disabled: idx === 0, onClick: () => this.apply(() => ({ run: moveRelic(session.run, id, -1) })) },
         { label: '뒤로 ▶', disabled: idx === last, onClick: () => this.apply(() => ({ run: moveRelic(session.run, id, 1) })) },
         { label: '닫기' },
-        { label: `팔기 +$${sellPrice(id)}`, color: 0xc62828, onClick: () => this.apply(() => ({ run: sellRelic(session.run, id) })) },
+        { label: `팔기 +$${sellPrice(id)}`, color: 0xc62828, onClick: () => {
+            this.apply(() => ({ run: sellRelic(session.run, id) }));
+            sound.play('sell');
+          },
+        },
       ],
     });
   }

@@ -7,6 +7,8 @@ import type { RoundState } from '../core/round';
 import { createRun, type RunState } from '../core/run';
 import { fromSavedRound, isValidSave, SAVE_VERSION, toSavedRound, type SaveGame } from '../core/save';
 import type { ShopState } from '../core/shop';
+import { sound } from '../audio/sound';
+import { haptics } from '../platform/haptics';
 import { JsonStore, storage } from '../platform/storage';
 
 const RUN_KEY = 'run';
@@ -27,7 +29,10 @@ export class Session {
   /** 앱 시작 시 한 번: 프로필과 저장 여부 읽기 */
   async init() {
     const p = await this.store.load<Profile>(PROFILE_KEY, 1);
-    this.profile = p ? { ...DEFAULT_PROFILE, ...p } : { ...DEFAULT_PROFILE };
+    this.profile = p
+      ? { ...DEFAULT_PROFILE, ...p, settings: { ...DEFAULT_PROFILE.settings, ...p.settings } }
+      : { ...DEFAULT_PROFILE };
+    this.applySettings();
     const save = await this.store.load<SaveGame>(RUN_KEY, SAVE_VERSION);
     this.hasSave = isValidSave(save);
   }
@@ -72,6 +77,20 @@ export class Session {
   clearSave() {
     this.hasSave = false;
     return this.store.remove(RUN_KEY);
+  }
+
+  /** 설정을 소리·진동에 반영 */
+  applySettings() {
+    const st = this.profile.settings;
+    sound.setSfx(st.sfx);
+    sound.setMusic(st.music);
+    haptics.enabled = st.haptics;
+  }
+
+  updateSettings(patch: Partial<Profile['settings']>) {
+    this.profile = { ...this.profile, settings: { ...this.profile.settings, ...patch } };
+    this.applySettings();
+    return this.saveProfile();
   }
 
   saveProfile() {
