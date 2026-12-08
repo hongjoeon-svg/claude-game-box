@@ -12,7 +12,8 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     generatePlaceholders(this);
-    // 영업 중 상태로 시작하면(개발용) 바로 가게, 아니면 아침 화면
-    this.scene.start(this.registry.get('session').state.phase === 'open' ? 'shop' : 'office', { mode: 'morning' });
+    // 개발 옵션으로 시작하면 타이틀을 건너뜀
+    if (this.registry.get('devMode')) this.scene.start('office', { mode: 'morning' });
+    else this.scene.start('title');
   }
 }

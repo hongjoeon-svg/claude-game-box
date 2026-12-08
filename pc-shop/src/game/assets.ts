@@ -4,7 +4,8 @@
 //   예) part_gpu: 'assets/parts/gpu.png', cust_student: 'assets/customers/student.png'
 
 import Phaser from 'phaser';
-import type { Color } from '../core';
+import { SHOP, type Color } from '../core';
+import { FONT } from './config';
 
 /** 키 → 이미지 경로. 비어 있으면 도형 플레이스홀더를 자동 생성 */
 export const ASSET_URLS: Record<string, string> = {};
@@ -29,6 +30,25 @@ export function generatePlaceholders(scene: Phaser.Scene) {
   for (const key of Object.keys(CUSTOMER_LOOKS)) if (!scene.textures.exists(key)) drawCustomer(scene, key);
   if (!scene.textures.exists('ui_lock')) drawLock(scene);
   if (!scene.textures.exists('fx_spark')) drawSpark(scene);
+  for (const d of SHOP.decor) if (!scene.textures.exists(`decor_${d.id}`)) drawEmoji(scene, `decor_${d.id}`, d.icon);
+}
+
+/** 이모지를 텍스처로 굽기 (꾸미기 아이템 플레이스홀더) — 키: decor_<id> */
+function drawEmoji(scene: Phaser.Scene, key: string, emoji: string) {
+  const size = 64 * S;
+  const tex = scene.textures.createCanvas(key, size, size);
+  if (!tex) return;
+  const ctx = tex.getContext();
+  ctx.font = `${Math.floor(size * 0.8)}px ${FONT}, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, size / 2, size / 2 + size * 0.04);
+  tex.refresh();
+}
+
+/** 꾸미기 아이템 이미지 (아래 중앙 기준) */
+export function decorImage(scene: Phaser.Scene, x: number, y: number, id: string, size = 44) {
+  return scene.add.image(x, y, `decor_${id}`).setOrigin(0.5, 1).setDisplaySize(size, size);
 }
 
 // ── 부품 아이콘 (흰색 계열로 그려서 틴트로 색을 입힘) ─────────────

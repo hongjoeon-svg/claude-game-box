@@ -61,8 +61,8 @@ export class PriceSheet {
       b.add(text(s, 24, y, label, { size: 13, color: COLOR.sub }));
       b.add(text(s, W - 24, y, value, { size: 13, bold: true, color }).setOrigin(1, 0));
     };
-    row(top + 22, '부품 원가 (도매가)', formatWon(v.unitCost));
-    row(top + 44, '적정가 (시장가 + 조립비)', formatWon(v.fairPrice));
+    row(top + 22, v.isRepair ? '새로 넣은 부품 원가' : '부품 원가 (도매가)', formatWon(v.unitCost));
+    row(top + 44, v.isRepair ? '적정 수리비 (진단·공임 포함)' : '적정가 (시장가 + 조립비)', formatWon(v.fairPrice));
     const arch = this.cat.archetypesById.get(v.request.archetypeId)!;
     row(top + 66, '손님 예산', arch.budgetMode === 'unlimited' ? '상관없음' : `${formatWon(v.request.budget)}${v.request.budgetFlex > 0 ? ` (+${Math.round(v.request.budgetFlex * 100)}% 까지 참음)` : ''}`, COLOR.accentDark);
 
@@ -80,7 +80,7 @@ export class PriceSheet {
       b.add(new Button(s, 20 + bw / 2 + i * (bw + 8), top + 220, { w: bw, h: 40, label, fill: 0xece6da, color: COLOR.ink, size: 14 }, () => this.setPrice(this.price + d)));
     });
     const half = (W - 48) / 2;
-    b.add(new Button(s, 20 + half / 2, top + 268, { w: half, h: 36, label: '적정가로', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(v.fairPrice)));
+    b.add(new Button(s, 20 + half / 2, top + 268, { w: half, h: 36, label: v.isRepair ? '적정 수리비로' : '적정가로', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(v.fairPrice)));
     b.add(new Button(s, W - 20 - half / 2, top + 268, { w: half, h: 36, label: '예산에 딱 맞추기', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(Math.floor(v.request.budget / 10000) * 10000)));
     this.warnText = text(s, W / 2, top + 292, '', { size: 11, color: COLOR.bad, align: 'center' }).setOrigin(0.5, 0);
     b.add(this.warnText);
@@ -141,7 +141,7 @@ export function showResult(
   scene.tweens.add({ targets: emoji, y: emoji.y - 8, yoyo: true, repeat: -1, duration: 600, ease: 'Sine.InOut' });
 
   const title = {
-    sold: '판매 완료!', boot_fail: '부팅 실패', refused_price: '너무 비싸요', refused_perf: '성능이 부족해요',
+    sold: visit.isRepair ? '수리 완료!' : '판매 완료!', boot_fail: '부팅 실패', refused_price: '너무 비싸요', refused_perf: '성능이 부족해요',
     refused_unhappy: '구매 거절', invalid_locked: '거래 실패',
   }[r.outcome];
   root.add(text(scene, W / 2, safeTop + 204, title, { size: 22, bold: true, color: sold ? 0xffffff : 0xffb0a8 }).setOrigin(0.5, 0));

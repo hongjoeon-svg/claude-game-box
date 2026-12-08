@@ -1,13 +1,13 @@
 // 영업 외 화면: 아침(입고·특가) / 마감 정산 / 도매 주문
 import Phaser from 'phaser';
 import {
-  CATEGORIES, TIER_UNLOCK_REP, formatWon, nextUnlock, restockSoldPlan, stockOf, totalUnits,
+  CATEGORIES, MAX_SHOP_LEVEL, SHOP, TIER_UNLOCK_REP, formatWon, levelDef, nextUnlock, restockSoldPlan, stockOf, totalUnits,
   type Catalog, type Category, type DaySummary, type Inventory, type MorningReport, type Part, type ShopSession,
 } from '../../core';
 import { COLOR, H, W, ZOOM, measureSafeArea, type SafeArea } from '../config';
-import { partIcon } from '../assets';
+import { decorImage, partIcon } from '../assets';
 import { SHORT_LABEL, keySpec } from '../format';
-import { Button, roundRect, text } from '../ui';
+import { Button, dimmer, roundRect, text } from '../ui';
 import { toast } from '../views/Popups';
 
 export type OfficeMode =
@@ -24,6 +24,8 @@ export class OfficeScene extends Phaser.Scene {
   private safe: SafeArea = { top: 0, bottom: 0 };
   private layer!: Phaser.GameObjects.Container;
   private cleanup: (() => void)[] = [];
+  /** 오늘 밤 도매 장바구니 (탭을 오가도 유지) */
+  private cart: Inventory = {};
 
   constructor() { super('office'); }
 
@@ -37,6 +39,7 @@ export class OfficeScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.clear());
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__office = this;
 
+    this.cart = {};
     const m = data?.mode ?? 'morning';
     if (m === 'settlement') this.showSettlement((data as { summary: DaySummary }).summary);
     else if (m === 'wholesale') this.showWholesale();
@@ -203,29 +206,66 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     const btnY = H - this.safe.bottom - 44;
-    this.layer.add(new Button(this, W / 2, btnY, { w: W - PAD * 2, h: 56, label: '도매 주문하러 가기 →', size: 17 }, () => this.go(() => this.showWholesale())));
+    this.layer.add(new Button(this, W / 2, btnY, { w: W - PAD * 2, h: 56, label: '도매 주문 · 가게 관리 →', size: 17 }, () => this.go(() => this.showWholesale())));
+  }
+
+  /** 밤 화면 상단 탭: 도매 주문 / 가게 관리 */
+  private nightTabs(active: 'order' | 'manage') {
+    const y = this.safe.top + 10, h = 38;
+    const w = (W - PAD * 2 - 6) / 2;
+    const g = this.add.graphics();
+    roundRect(g, PAD - 3, y - 3, W - PAD * 2 + 6, h + 6, 14, 0xe4d7c2);
+    this.layer.add(g);
+    (['order', 'manage'] as const).forEach((k, i) => {
+      const x = PAD + i * (w + 6);
+      const on = k === active;
+      roundRect(g, x, y, w, h, 11, on ? 0xffffff : 0xe4d7c2, on ? COLOR.panelLine : undefined);
+      this.t(x + w / 2, y + h / 2, k === 'order' ? '🚚 도매 주문' : '🏪 가게 관리', { size: 14, bold: true, color: on ? COLOR.ink : COLOR.sub }).setOrigin(0.5);
+      if (!on) {
+        const z = this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => this.go(() => (k === 'order' ? this.showWholesale() : this.showManage())));
+        this.layer.add(z);
+      }
+    });
+  }
+
+  /** 장바구니가 있으면 주문하고 다음 날로 */
+  private commitNight() {
+    const s = this.session;
+    const units = totalUnits(this.cart);
+    if (units && !s.state.orderedTonight) {
+      const r = s.placeOrder(this.cart);
+      if (!r.ok) {
+        toast(this, r.reason === 'money' ? '돈이 모자라요. 장바구니를 줄여주세요' : '주문할 수 없어요', H / 2, COLOR.bad);
+        return;
+      }
+      toast(this, `${formatWon(r.total)} 주문 완료! 내일 아침에 도착해요`, H / 2, COLOR.ok);
+      this.time.delayedCall(700, () => this.finishNight());
+      return;
+    }
+    this.finishNight();
   }
 
   // ── 도매 주문 ────────────────────────────────────────────────
 
   private showWholesale() {
     const s = this.session;
-    const cart: Inventory = {};
+    const cart = this.cart;
     let active: Category = 'cpu';
-    const top = this.safe.top + 14;
+    this.nightTabs('order');
+    const top = this.safe.top + 60;
     const bottom = H - this.safe.bottom;
+    const ordered = s.state.orderedTonight;
 
-    this.t(PAD, top, '🚚 도매 주문', { size: 20, bold: true });
-    this.t(W - PAD, top + 6, '내일 아침 10시 입고', { size: 12, color: COLOR.sub }).setOrigin(1, 0);
-    const moneyT = this.t(PAD, top + 34, '', { size: 13, bold: true });
+    const moneyT = this.t(PAD, top, '', { size: 13, bold: true });
     const deal = s.deal;
     if (deal) {
       const dp = this.cat.byId.get(deal.partId)!;
-      this.t(W - PAD, top + 35, `🏷️ 특가: ${dp.name.replace(/^\S+\s/, '')} -${Math.round(deal.discount * 100)}%`, { size: 11.5, bold: true, color: 0xb5651d }).setOrigin(1, 0);
+      this.t(W - PAD, top + 1, `🏷️ 특가: ${dp.name.replace(/^\S+\s/, '')} -${Math.round(deal.discount * 100)}%`, { size: 11.5, bold: true, color: 0xb5651d }).setOrigin(1, 0);
     }
 
     // 카테고리 탭
-    const tabY = top + 62, tabH = 32;
+    const tabY = top + 26, tabH = 32;
     const tabW = (W - PAD * 2 - 7 * 4) / 8;
     const tabG = this.add.graphics();
     this.layer.add(tabG);
@@ -271,18 +311,9 @@ export class OfficeScene extends Phaser.Scene {
       for (const k of Object.keys(cart)) delete cart[k];
       render();
     });
-    const confirmBtn = new Button(this, W / 2, fy + 98, { w: W - PAD * 2, h: 50, label: '', size: 16 }, () => {
-      const lines = Object.values(cart).filter((n) => n > 0).length;
-      if (!lines) { this.finishNight(); return; }
-      const r = s.placeOrder(cart);
-      if (r.ok) {
-        toast(this, `${formatWon(r.total)} 주문 완료! 내일 아침에 도착해요`, H / 2, COLOR.ok);
-        this.time.delayedCall(700, () => this.finishNight());
-      } else {
-        toast(this, r.reason === 'money' ? '돈이 모자라요' : '주문할 수 없어요', H / 2, COLOR.bad);
-      }
-    });
+    const confirmBtn = new Button(this, W / 2, fy + 98, { w: W - PAD * 2, h: 50, label: '', size: 16 }, () => this.commitNight());
     this.layer.add([restockBtn, clearBtn, confirmBtn]);
+    if (ordered) { restockBtn.setEnabled(false); clearBtn.setEnabled(false); }
 
     const render = () => {
       // 탭
@@ -313,6 +344,12 @@ export class OfficeScene extends Phaser.Scene {
       const total = s.orderTotal(cart);
       const units = totalUnits(cart);
       moneyT.setText(`💰 보유 ${formatWon(s.state.money)}`).setColor(s.state.money < 0 ? '#d4483b' : '#2b2a28');
+      if (ordered) {
+        totalT.setText('✅ 오늘 밤 주문 완료');
+        afterT.setText('내일 아침 10시 입고');
+        confirmBtn.setLabel('내일 아침으로 →');
+        return;
+      }
       totalT.setText(units ? `🛒 ${units}개 · ${formatWon(total)}` : '🛒 장바구니가 비었어요');
       const after = s.state.money - total;
       afterT.setText(units ? `주문 후 ${formatWon(after)}` : '').setColor(after < 0 ? '#d4483b' : '#857e72');
@@ -342,6 +379,7 @@ export class OfficeScene extends Phaser.Scene {
       const row = rows.find((r) => ly >= r.y && ly <= r.y + ROW_H);
       if (!row) return;
       if (row.locked) { toast(this, `평판 ${TIER_UNLOCK_REP[row.part.tier]}이 되면 들여올 수 있어요`, H / 2); return; }
+      if (ordered) { toast(this, '오늘 밤 주문은 이미 넣었어요', H / 2); return; }
       const x = p.worldX;
       const plusX = W - PAD - 22, minusX = W - PAD - 98;
       if (Math.abs(x - plusX) <= 20) cart[row.part.id] = (cart[row.part.id] ?? 0) + 1;
@@ -387,6 +425,174 @@ export class OfficeScene extends Phaser.Scene {
       items.push(text(this, (plusX + minusX) / 2, y + ROW_H / 2, String(qty), { size: 16, bold: true, color: qty > 0 ? COLOR.accentDark : COLOR.sub }).setOrigin(0.5));
     }
     return this.add.container(0, 0, items);
+  }
+
+  // ── 가게 관리: 확장·장비·꾸미기 ─────────────────────────────
+
+  private showManage() {
+    const s = this.session;
+    this.nightTabs('manage');
+    const top = this.safe.top + 60;
+    const bottom = H - this.safe.bottom;
+    const moneyT = this.t(PAD, top, '', { size: 13, bold: true });
+    const appealT = this.t(W - PAD, top + 1, '', { size: 12, bold: true, color: COLOR.accentDark }).setOrigin(1, 0);
+
+    const listY = top + 28;
+    const footerH = 78;
+    const listH = bottom - footerH - listY;
+    const listBg = this.add.graphics();
+    roundRect(listBg, PAD - 4, listY - 4, W - PAD * 2 + 8, listH + 8, 14, 0xe9dfcd);
+    this.layer.add(listBg);
+    const list = this.add.container(0, 0);
+    this.layer.add(list);
+    const maskG = this.make.graphics({}, false);
+    maskG.fillStyle(0xffffff).fillRect(PAD - 4, listY - 4, W - PAD * 2 + 8, listH + 8);
+    list.setMask(maskG.createGeometryMask());
+    this.cleanup.push(() => maskG.destroy());
+
+    type Row = { y: number; h: number; onTap?: () => void };
+    let rows: Row[] = [];
+    let scroll = 0, maxScroll = 0;
+    const x = PAD, w = W - PAD * 2;
+
+    const footBtn = new Button(this, W / 2, bottom - footerH / 2, { w, h: 52, label: '', size: 16 }, () => this.commitNight());
+    this.layer.add(footBtn);
+
+    const buy = (name: string, cost: number, act: () => ReturnType<ShopSession['buyUpgrade']>) => {
+      this.confirm(`${name}`, `${formatWon(cost)}을 쓸까요?\n(남는 돈 ${formatWon(s.state.money - cost)})`, '구매', () => {
+        const r = act();
+        if (r.ok) toast(this, `🎉 ${name} 완료!`, H / 2, COLOR.ok);
+        else toast(this, { money: '돈이 모자라요', rep: '평판이 부족해요', owned: '이미 있어요', max: '더 확장할 수 없어요', phase: '지금은 살 수 없어요', slots: '칸이 부족해요', locked: '확장 팩이 필요해요', unknown: '오류' }[r.reason], H / 2, COLOR.bad);
+        render();
+      });
+    };
+
+    const render = () => {
+      list.removeAll(true);
+      rows = [];
+      let y = listY;
+      const st = s.state;
+      const add = (h: number, draw: (y: number) => Phaser.GameObjects.GameObject[], onTap?: () => void) => {
+        list.add(draw(y));
+        rows.push({ y, h, onTap });
+        y += h + 6;
+      };
+      const header = (label: string) => add(24, (yy) => [text(this, x + 4, yy + 4, label, { size: 14, bold: true })]);
+      const card = (yy: number, h: number, fill = 0xffffff, stroke: number = COLOR.panelLine) => {
+        const g = this.add.graphics();
+        roundRect(g, x, yy, w, h, 12, fill, stroke, 1);
+        return g;
+      };
+      const priceTag = (yy: number, label: string, color: number) => text(this, x + w - 12, yy, label, { size: 12.5, bold: true, color }).setOrigin(1, 0);
+
+      // 가게 규모
+      header('🏪 가게 규모');
+      const lv = s.level;
+      const next = st.shopLevel < MAX_SHOP_LEVEL ? levelDef(st.shopLevel + 1) : null;
+      add(next ? 112 : 64, (yy) => {
+        const items: Phaser.GameObjects.GameObject[] = [card(yy, next ? 112 : 64)];
+        items.push(text(this, x + 14, yy + 10, `지금: ${lv.name}`, { size: 14, bold: true }));
+        items.push(text(this, x + 14, yy + 32, `임대료 ${formatWon(lv.rent)}/일 · 꾸미기 ${lv.decorSlots}칸`, { size: 11.5, color: COLOR.sub }));
+        if (next) {
+          const canRep = st.reputation >= next.minRep;
+          items.push(text(this, x + 14, yy + 56, `다음: ${next.name}`, { size: 14, bold: true, color: COLOR.accentDark }));
+          items.push(text(this, x + 14, yy + 78, `손님 ${Math.round((1 / next.arrivalMul - 1) * 100)}%↑ · 임대료 ${formatWon(next.rent)} · 꾸미기 ${next.decorSlots}칸`, { size: 11.5, color: COLOR.sub }));
+          items.push(priceTag(yy + 58, canRep ? formatWon(next.cost) : `🔒 평판 ${next.minRep}`, canRep ? (st.money >= next.cost ? COLOR.accentDark : COLOR.bad) : COLOR.sub));
+        } else items.push(priceTag(yy + 12, '최대 규모!', COLOR.ok));
+        return items;
+      }, next ? () => {
+        if (st.reputation < next.minRep) { toast(this, `평판 ${next.minRep}이 필요해요`, H / 2); return; }
+        buy(`${next.name}(으)로 확장`, next.cost, () => s.buyExpansion());
+      } : undefined);
+
+      // 장비
+      header('🔧 장비');
+      for (const u of SHOP.upgrades) {
+        const owned = s.has(u.id);
+        const canRep = st.reputation >= u.minRep;
+        add(66, (yy) => [
+          card(yy, 66, owned ? 0xeef7f1 : 0xffffff, owned ? 0xbfe5cf : COLOR.panelLine),
+          text(this, x + 12, yy + 14, u.icon, { size: 24 }),
+          text(this, x + 50, yy + 10, u.name, { size: 13.5, bold: true, color: canRep || owned ? COLOR.ink : COLOR.sub }),
+          text(this, x + 50, yy + 30, u.desc, { size: 11, color: COLOR.sub, wrap: w - 140 }),
+          priceTag(yy + 12, owned ? '보유 중' : canRep ? formatWon(u.cost) : `🔒 평판 ${u.minRep}`, owned ? COLOR.ok : canRep ? (st.money >= u.cost ? COLOR.accentDark : COLOR.bad) : COLOR.sub),
+        ], () => {
+          if (owned) return;
+          if (!canRep) { toast(this, `평판 ${u.minRep}이 필요해요`, H / 2); return; }
+          buy(u.name, u.cost, () => s.buyUpgrade(u.id));
+        });
+      }
+
+      // 꾸미기
+      header('🪴 꾸미기  (탭해서 사기 / 놓기·치우기)');
+      for (const d of SHOP.decor) {
+        if (d.pack && !s.decorAvailable(d.id)) continue;
+        const owned = st.ownedDecor.includes(d.id);
+        const placed = st.placedDecor.includes(d.id);
+        const canRep = st.reputation >= (d.minRep ?? 0);
+        add(56, (yy) => [
+          card(yy, 56, placed ? 0xfff4dc : 0xffffff, placed ? 0xf0d48a : COLOR.panelLine),
+          decorImage(this, x + 28, yy + 50, d.id, 40),
+          text(this, x + 54, yy + 10, d.name + (d.pack ? '  ✨팩' : ''), { size: 13.5, bold: true, color: canRep || owned ? COLOR.ink : COLOR.sub }),
+          text(this, x + 54, yy + 31, `분위기 +${d.appeal}`, { size: 11.5, color: COLOR.sub }),
+          priceTag(yy + 18, placed ? '놓음 ✓' : owned ? '창고에 있음' : canRep ? formatWon(d.cost) : `🔒 평판 ${d.minRep}`, placed ? 0xb5651d : owned ? COLOR.sub : canRep ? (st.money >= d.cost ? COLOR.accentDark : COLOR.bad) : COLOR.sub),
+        ], () => {
+          if (owned) {
+            const r = s.toggleDecor(d.id);
+            if (!r.ok) toast(this, `꾸미기 칸이 꽉 찼어요 (${s.level.decorSlots}칸). 다른 걸 치우거나 가게를 넓혀보세요`, H / 2, COLOR.bad);
+            render();
+            return;
+          }
+          if (!canRep) { toast(this, `평판 ${d.minRep}이 필요해요`, H / 2); return; }
+          buy(d.name, d.cost, () => s.buyDecor(d.id));
+        });
+      }
+
+      maxScroll = Math.max(0, y - listY - 6 - listH);
+      scroll = Phaser.Math.Clamp(scroll, 0, maxScroll);
+      list.y = -scroll;
+      moneyT.setText(`💰 보유 ${formatWon(st.money)}`).setColor(st.money < 0 ? '#d4483b' : '#2b2a28');
+      appealT.setText(`분위기 ${s.appeal} · 별점 +${s.starBonus.toFixed(2)} · 칸 ${st.placedDecor.length}/${s.level.decorSlots}`);
+      const units = totalUnits(this.cart);
+      footBtn.setLabel(units && !st.orderedTonight ? `🛒 ${units}개 주문하고 내일로 →` : '내일 아침으로 →');
+    };
+
+    // 스크롤 + 탭
+    const hit = this.add.zone(PAD - 4, listY - 4, W - PAD * 2 + 8, listH + 8).setOrigin(0).setInteractive();
+    this.layer.add(hit);
+    let press: { y: number; scroll: number; moved: boolean } | null = null;
+    hit.on('pointerdown', (p: Phaser.Input.Pointer) => { press = { y: p.worldY, scroll, moved: false }; });
+    const onMove = (p: Phaser.Input.Pointer) => {
+      if (!press || !p.isDown) return;
+      const dy = p.worldY - press.y;
+      if (Math.abs(dy) > 8) press.moved = true;
+      if (press.moved) { scroll = Phaser.Math.Clamp(press.scroll - dy, 0, maxScroll); list.y = -scroll; }
+    };
+    const onUp = (p: Phaser.Input.Pointer) => {
+      const pr = press;
+      press = null;
+      if (!pr || pr.moved || this.children.getByName('confirm')) return;
+      const ly = p.worldY + scroll;
+      rows.find((r) => ly >= r.y && ly <= r.y + r.h)?.onTap?.();
+    };
+    this.input.on('pointermove', onMove);
+    this.input.on('pointerup', onUp);
+    this.cleanup.push(() => { this.input.off('pointermove', onMove); this.input.off('pointerup', onUp); });
+    render();
+  }
+
+  private confirm(title: string, body: string, yes: string, onYes: () => void) {
+    const root = this.add.container(0, 0).setDepth(600).setName('confirm');
+    const dim = dimmer(this, 0.5);
+    dim.on('pointerup', () => root.destroy());
+    const g = this.add.graphics();
+    roundRect(g, 30, H / 2 - 105, W - 60, 210, 18, 0xffffff);
+    root.add([dim, g,
+      text(this, W / 2, H / 2 - 80, title, { size: 17, bold: true, align: 'center', wrap: W - 100 }).setOrigin(0.5, 0),
+      text(this, W / 2, H / 2 - 36, body, { size: 13, color: COLOR.sub, align: 'center' }).setOrigin(0.5, 0),
+      new Button(this, W / 2 - 66, H / 2 + 56, { w: 118, h: 48, label: '취소', fill: 0xece6da, color: COLOR.ink, size: 14 }, () => root.destroy()),
+      new Button(this, W / 2 + 66, H / 2 + 56, { w: 118, h: 48, label: yes, size: 14 }, () => { root.destroy(); onYes(); }),
+    ]);
   }
 
   private finishNight() {
