@@ -22,6 +22,17 @@ import {
 } from './day';
 
 export const STARTING_MONEY = 1_000_000;
+/** 입소문 시작값 (별 4개 = 보통) */
+export const BUZZ_START = 4;
+
+/** 입소문 → 손님 도착 간격 배율 (별 5 → 0.8배, 별 3 → 1.3배) */
+export function buzzArrivalMul(buzz: number): number {
+  return Math.max(0.8, Math.min(1.4, 1 + (4 - buzz) * 0.25));
+}
+
+export function buzzLabel(buzz: number): string {
+  return buzz >= 4.6 ? '자자함' : buzz >= 4.2 ? '좋음' : buzz >= 3.6 ? '보통' : '나쁨';
+}
 
 export interface SaleRecord {
   archetypeId: string;
@@ -73,6 +84,10 @@ export interface SessionState {
   ownedDecor: string[];
   /** 가게에 놓은 꾸미기 아이템 (칸 수 제한) */
   placedDecor: string[];
+  /** 입소문: 최근 손님 별점의 이동 평균 (손님이 오는 간격에 영향) */
+  buzz: number;
+  /** 이미 본 튜토리얼 */
+  tutorial: string[];
   today: DayStats;
 }
 
@@ -94,6 +109,7 @@ export interface DaySummary {
   repAfter: number;
   unlocks: Unlocks;
   moneyAfter: number;
+  buzz: number;
   sales: SaleRecord[];
 }
 
@@ -127,6 +143,8 @@ export function newSessionState(cat: Catalog, init?: Partial<SessionState>): Ses
     upgrades: [],
     ownedDecor: [],
     placedDecor: [],
+    buzz: BUZZ_START,
+    tutorial: [],
     today: emptyStats(init?.reputation ?? 0),
     ...init,
   };
@@ -218,7 +236,7 @@ export class ShopSession {
     if (s.phase === 'open') {
       const [lo, hi] = TIME_COST.arrivalGap;
       // 첫 손님은 개점 직후
-      const gap = s.today.served === 0 ? 5 : Math.round(createRng(seed * 31 + 7).int(lo, hi) * this.level.arrivalMul);
+      const gap = s.today.served === 0 ? 5 : Math.round(createRng(seed * 31 + 7).int(lo, hi) * this.level.arrivalMul * buzzArrivalMul(s.buzz));
       s.minute = Math.min(CLOSE_TIME, s.minute + gap + TIME_COST.talk);
     }
     const request = generateRequest(this.cat, {
@@ -299,6 +317,9 @@ export class ShopSession {
       profit: result.outcome === 'sold' ? result.profit : 0,
     });
     s.reputation = Math.max(0, s.reputation + result.repDelta);
+    // 판매 못 하면 별 1개로 소문남
+    const heard = result.outcome === 'sold' ? result.stars : 1;
+    s.buzz = Math.round((s.buzz * 0.8 + heard * 0.2) * 100) / 100;
     this.tick(this.has('assistant') ? 10 : TIME_COST.saleWrapUp);
     this.changed();
     return { money: s.money, reputation: s.reputation };
@@ -312,6 +333,14 @@ export class ShopSession {
     s.today.sales.push({ archetypeId: visit.request.archetypeId, outcome: 'declined', stars: 0, revenue: 0, profit: 0 });
     this.tick(5);
     this.changed();
+  }
+
+  /** 튜토리얼을 처음 보는 거면 true (본 것으로 기록) */
+  markTutorial(id: string): boolean {
+    if (this.state.tutorial.includes(id)) return false;
+    this.state.tutorial.push(id);
+    this.changed();
+    return true;
   }
 
   /** 하위 호환 (2단계 API) */
@@ -345,6 +374,7 @@ export class ShopSession {
       repAfter: s.reputation,
       unlocks: unlocksBetween(this.cat, t.repStart, s.reputation),
       moneyAfter: s.money,
+      buzz: s.buzz,
       sales: t.sales,
     };
   }

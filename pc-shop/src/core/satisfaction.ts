@@ -12,6 +12,10 @@ export const PERF_REFUSE_RATIO = 0.7;
 export const REFUSE_STARS = 2;
 /** 경고(파워 빠듯/통풍 부족) 1개당 총점 배율 */
 export const WARNING_PENALTY = 0.92;
+/** 흥정을 받아줬을 때 별점 보너스가 붙는 최대 가격 (적정가 대비) */
+export const HAGGLE_BONUS_MAX_RATIO = 1.05;
+/** 적정가보다 비쌀 때 가격 만족도가 떨어지는 기울기 */
+export const OVERPRICE_SLOPE = 2.2;
 
 export interface Feedback { text: string; positive: boolean }
 
@@ -100,7 +104,7 @@ export function evaluateSale(cat: Catalog, input: SaleInput): SaleResult {
   const sens = arch.priceSensitivity;
   let priceFit = r <= 1
     ? Math.min(1.1, 1 + (1 - r) * (0.5 + sens))
-    : Math.max(0, 1 - (r - 1) * (1 + 3 * sens) * 1.5);
+    : Math.max(0, 1 - (r - 1) * (1 + 3 * sens) * OVERPRICE_SLOPE);
   if (price > req.budget) {
     priceFit *= 0.7;
     feedback.push({ text: '예산을 살짝 넘긴 했네요…', positive: false });
@@ -158,7 +162,8 @@ export function evaluateSale(cat: Catalog, input: SaleInput): SaleResult {
 
   let stars = roundHalf(clamp(score * 5 + (input.starBonus ?? 0), 0.5, 5));
   if (quoteFixed) stars += 0.5;
-  if (input.haggle === 'accepted') stars += 0.5;
+  // 깎아준 가격이 여전히 비싸면 생색 효과 없음
+  if (input.haggle === 'accepted' && r <= HAGGLE_BONUS_MAX_RATIO) stars += 0.5;
   if (input.haggle === 'refused') stars -= 0.5;
   stars = clamp(stars, 0.5, 5);
 

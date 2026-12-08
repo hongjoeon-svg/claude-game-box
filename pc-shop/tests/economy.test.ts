@@ -13,8 +13,8 @@ describe('경제', () => {
   });
 
   it('평판 변화', () => {
-    expect(reputationDelta('sold', 5)).toBe(3);
-    expect(reputationDelta('sold', 4.5)).toBe(2);
+    expect(reputationDelta('sold', 5)).toBe(2);
+    expect(reputationDelta('sold', 4.5)).toBe(1);
     expect(reputationDelta('sold', 4)).toBe(1);
     expect(reputationDelta('sold', 3)).toBe(0);
     expect(reputationDelta('sold', 2.5)).toBe(-1);

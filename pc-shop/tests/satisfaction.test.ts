@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ASSEMBLY_FEE,
   evaluateSale, fairPrice, generateRequest, solveCheapest, unlockedFilter, whiteRatio,
   type Build, type CustomerRequest,
 } from '../src/core';
@@ -134,7 +135,7 @@ describe('판매 평가', () => {
   it('업그레이드: 새로 넣은 부품 값만 받는다', () => {
     const { request, build } = setup('upgrade', 50, 2);
     const fair = fairPrice(build, request);
-    const expected = (build.gpu?.msrp ?? 0) + (build.psu?.id !== request.existing?.psu?.id ? build.psu!.msrp : 0) + 30000;
+    const expected = (build.gpu?.msrp ?? 0) + (build.psu?.id !== request.existing?.psu?.id ? build.psu!.msrp : 0) + ASSEMBLY_FEE;
     expect(fair).toBe(expected);
   });
 

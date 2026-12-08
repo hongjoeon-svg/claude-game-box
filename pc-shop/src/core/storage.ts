@@ -77,6 +77,8 @@ export function parseSave(cat: Catalog, json: string | null): { state: SessionSt
     upgrades: Array.isArray(raw.upgrades) ? raw.upgrades.filter((u): u is UpgradeId => !!upgradeDef(u)) : [],
     ownedDecor: Array.isArray(raw.ownedDecor) ? raw.ownedDecor.filter((d) => !!decorDef(d)) : [],
     placedDecor: [],
+    buzz: Math.max(1, Math.min(5, num(raw.buzz, base.buzz))),
+    tutorial: Array.isArray(raw.tutorial) ? raw.tutorial.filter((t): t is string => typeof t === 'string') : [],
     today: raw.today && typeof raw.today === 'object'
       ? { ...base.today, ...raw.today, soldParts: cleanInventory(cat, raw.today.soldParts), sales: Array.isArray(raw.today.sales) ? raw.today.sales : [] }
       : { ...base.today, repStart: num(raw.reputation, 0) },
