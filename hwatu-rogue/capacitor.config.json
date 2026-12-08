@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.hwaturogue",
+  "appName": "화투 로그",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never"
+  }
+}

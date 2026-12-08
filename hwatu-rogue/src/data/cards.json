@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "months": [
+    { "month": 1,  "name": "송학",   "color": "#2f7d4f", "icon": "🌲" },
+    { "month": 2,  "name": "매조",   "color": "#d0486b", "icon": "🌺" },
+    { "month": 3,  "name": "벚꽃",   "color": "#e78fb3", "icon": "🌸" },
+    { "month": 4,  "name": "흑싸리", "color": "#3b3b4f", "icon": "🌿" },
+    { "month": 5,  "name": "난초",   "color": "#4a7fb5", "icon": "🪻" },
+    { "month": 6,  "name": "모란",   "color": "#b0306a", "icon": "🌹" },
+    { "month": 7,  "name": "홍싸리", "color": "#c2452d", "icon": "🍃" },
+    { "month": 8,  "name": "공산",   "color": "#6b5b95", "icon": "⛰️" },
+    { "month": 9,  "name": "국진",   "color": "#d9a21b", "icon": "🌼" },
+    { "month": 10, "name": "단풍",   "color": "#d35400", "icon": "🍁" },
+    { "month": 11, "name": "오동",   "color": "#5d4037", "icon": "🍂" },
+    { "month": 12, "name": "비",     "color": "#455a64", "icon": "☔" }
+  ],
+  "cards": [
+    { "id": "m01_gwang", "month": 1,  "kind": "gwang", "name": "송학 광",       "icon": "🕊️", "tags": [],            "pi": 0 },
+    { "id": "m01_tti",   "month": 1,  "kind": "tti",   "name": "송학 홍단",     "icon": "🎀", "tags": ["hongdan"],   "pi": 0 },
+    { "id": "m01_pi1",   "month": 1,  "kind": "pi",    "name": "송학 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m01_pi2",   "month": 1,  "kind": "pi",    "name": "송학 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m02_yeol",  "month": 2,  "kind": "yeol",  "name": "매조 새",       "icon": "🐦", "tags": ["godori"],    "pi": 0 },
+    { "id": "m02_tti",   "month": 2,  "kind": "tti",   "name": "매조 홍단",     "icon": "🎀", "tags": ["hongdan"],   "pi": 0 },
+    { "id": "m02_pi1",   "month": 2,  "kind": "pi",    "name": "매조 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m02_pi2",   "month": 2,  "kind": "pi",    "name": "매조 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m03_gwang", "month": 3,  "kind": "gwang", "name": "벚꽃 광",       "icon": "⛺", "tags": [],            "pi": 0 },
+    { "id": "m03_tti",   "month": 3,  "kind": "tti",   "name": "벚꽃 홍단",     "icon": "🎀", "tags": ["hongdan"],   "pi": 0 },
+    { "id": "m03_pi1",   "month": 3,  "kind": "pi",    "name": "벚꽃 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m03_pi2",   "month": 3,  "kind": "pi",    "name": "벚꽃 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m04_yeol",  "month": 4,  "kind": "yeol",  "name": "흑싸리 새",     "icon": "🐦", "tags": ["godori"],    "pi": 0 },
+    { "id": "m04_tti",   "month": 4,  "kind": "tti",   "name": "흑싸리 초단",   "icon": "🎗️", "tags": ["chodan"],    "pi": 0 },
+    { "id": "m04_pi1",   "month": 4,  "kind": "pi",    "name": "흑싸리 피",     "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m04_pi2",   "month": 4,  "kind": "pi",    "name": "흑싸리 피",     "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m05_yeol",  "month": 5,  "kind": "yeol",  "name": "난초 다리",     "icon": "🌉", "tags": [],            "pi": 0 },
+    { "id": "m05_tti",   "month": 5,  "kind": "tti",   "name": "난초 초단",     "icon": "🎗️", "tags": ["chodan"],    "pi": 0 },
+    { "id": "m05_pi1",   "month": 5,  "kind": "pi",    "name": "난초 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m05_pi2",   "month": 5,  "kind": "pi",    "name": "난초 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m06_yeol",  "month": 6,  "kind": "yeol",  "name": "모란 나비",     "icon": "🦋", "tags": [],            "pi": 0 },
+    { "id": "m06_tti",   "month": 6,  "kind": "tti",   "name": "모란 청단",     "icon": "🎽", "tags": ["cheongdan"], "pi": 0 },
+    { "id": "m06_pi1",   "month": 6,  "kind": "pi",    "name": "모란 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m06_pi2",   "month": 6,  "kind": "pi",    "name": "모란 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m07_yeol",  "month": 7,  "kind": "yeol",  "name": "홍싸리 멧돼지", "icon": "🐗", "tags": [],            "pi": 0 },
+    { "id": "m07_tti",   "month": 7,  "kind": "tti",   "name": "홍싸리 초단",   "icon": "🎗️", "tags": ["chodan"],    "pi": 0 },
+    { "id": "m07_pi1",   "month": 7,  "kind": "pi",    "name": "홍싸리 피",     "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m07_pi2",   "month": 7,  "kind": "pi",    "name": "홍싸리 피",     "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m08_gwang", "month": 8,  "kind": "gwang", "name": "공산 광",       "icon": "🌕", "tags": [],            "pi": 0 },
+    { "id": "m08_yeol",  "month": 8,  "kind": "yeol",  "name": "공산 기러기",   "icon": "🪿", "tags": ["godori"],    "pi": 0 },
+    { "id": "m08_pi1",   "month": 8,  "kind": "pi",    "name": "공산 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m08_pi2",   "month": 8,  "kind": "pi",    "name": "공산 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m09_yeol",  "month": 9,  "kind": "yeol",  "name": "국진 술잔",     "icon": "🍶", "tags": ["gukjin"],    "pi": 0 },
+    { "id": "m09_tti",   "month": 9,  "kind": "tti",   "name": "국진 청단",     "icon": "🎽", "tags": ["cheongdan"], "pi": 0 },
+    { "id": "m09_pi1",   "month": 9,  "kind": "pi",    "name": "국진 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m09_pi2",   "month": 9,  "kind": "pi",    "name": "국진 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m10_yeol",  "month": 10, "kind": "yeol",  "name": "단풍 사슴",     "icon": "🦌", "tags": [],            "pi": 0 },
+    { "id": "m10_tti",   "month": 10, "kind": "tti",   "name": "단풍 청단",     "icon": "🎽", "tags": ["cheongdan"], "pi": 0 },
+    { "id": "m10_pi1",   "month": 10, "kind": "pi",    "name": "단풍 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m10_pi2",   "month": 10, "kind": "pi",    "name": "단풍 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m11_gwang", "month": 11, "kind": "gwang", "name": "오동 광",       "icon": "🦚", "tags": [],            "pi": 0 },
+    { "id": "m11_ssang", "month": 11, "kind": "pi",    "name": "오동 쌍피",     "icon": "",   "tags": [],            "pi": 2 },
+    { "id": "m11_pi1",   "month": 11, "kind": "pi",    "name": "오동 피",       "icon": "",   "tags": [],            "pi": 1 },
+    { "id": "m11_pi2",   "month": 11, "kind": "pi",    "name": "오동 피",       "icon": "",   "tags": [],            "pi": 1 },
+
+    { "id": "m12_gwang", "month": 12, "kind": "gwang", "name": "비광",          "icon": "☂️", "tags": ["bigwang"],   "pi": 0 },
+    { "id": "m12_yeol",  "month": 12, "kind": "yeol",  "name": "비 제비",       "icon": "🐦‍⬛", "tags": [],          "pi": 0 },
+    { "id": "m12_tti",   "month": 12, "kind": "tti",   "name": "비 띠",         "icon": "🏳️", "tags": [],            "pi": 0 },
+    { "id": "m12_ssang", "month": 12, "kind": "pi",    "name": "비 쌍피",       "icon": "",   "tags": [],            "pi": 2 }
+  ]
+}
