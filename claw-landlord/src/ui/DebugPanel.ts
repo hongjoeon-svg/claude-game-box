@@ -7,7 +7,7 @@ import { CONFIG } from '../config';
 type Group = Record<string, unknown>;
 
 const KNOBS: [group: keyof typeof CONFIG, key: string, min: number, max: number, step: number, label: string][] = [
-  ['grip', 'strength', 0, 1, 0.01, '집게 힘'],
+  ['grip', 'strength', 0, 1, 0.01, '집게 힘 (0레벨)'],
   ['grip', 'qualityWeight', 0, 1, 0.01, '잡은 위치 영향'],
   ['grip', 'holdStiffness', 0.02, 0.4, 0.01, '매달림 스프링'],
   ['grip', 'wobbleTime', 0.1, 1.5, 0.05, '버티기 시간'],
@@ -23,7 +23,7 @@ const KNOBS: [group: keyof typeof CONFIG, key: string, min: number, max: number,
   ['claw', 'openAngle', 0.2, 1.1, 0.02, '벌림 각도'],
 ];
 
-export function mountDebugPanel(onToggleOverlay: (on: boolean) => void): void {
+export function mountDebugPanel(onToggleOverlay: (on: boolean) => void, onChange: () => void, onCheatCoins: () => void): void {
   const el = document.createElement('div');
   el.id = 'debugPanel';
   let html = '<b>손맛 튜닝</b> <label><input type="checkbox" id="dbgOverlay" checked> 충돌선 표시</label>';
@@ -32,7 +32,7 @@ export function mountDebugPanel(onToggleOverlay: (on: boolean) => void): void {
     html += `<label><div class="row"><span>${label}</span><span id="dbgv${i}">${v}</span></div>
       <input type="range" id="dbg${i}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
   });
-  html += '<button id="dbgCopy">현재 값 복사</button>';
+  html += '<button id="dbgCopy">현재 값 복사</button><button id="dbgCoins">코인 +1000 (테스트)</button>';
   el.innerHTML = html;
   document.body.appendChild(el);
   // 패널 위 터치가 게임으로 새지 않게
@@ -43,8 +43,10 @@ export function mountDebugPanel(onToggleOverlay: (on: boolean) => void): void {
     input.addEventListener('input', () => {
       (CONFIG[g] as Group)[k] = Number(input.value);
       document.getElementById(`dbgv${i}`)!.textContent = input.value;
+      onChange();
     });
   });
+  document.getElementById('dbgCoins')!.addEventListener('click', onCheatCoins);
   const overlay = document.getElementById('dbgOverlay') as HTMLInputElement;
   overlay.addEventListener('change', () => onToggleOverlay(overlay.checked));
   onToggleOverlay(true);

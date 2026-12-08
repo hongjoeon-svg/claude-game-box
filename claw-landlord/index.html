@@ -22,6 +22,11 @@
         <canvas id="game"></canvas>
       </main>
 
+      <div id="actionBar">
+        <button id="shopBtn" class="bar-btn">🛒 업그레이드<span class="badge" hidden>!</span></button>
+        <button id="boostBtn" class="bar-btn boost" hidden>📺 광고 보고 코인 2배</button>
+      </div>
+
       <footer id="controls">
         <div id="lever" aria-label="집게 이동 레버">
           <div class="track">
@@ -37,6 +42,21 @@
       </footer>
     </div>
 
+    <!-- 업그레이드 상점 -->
+    <div id="shopSheet" class="sheet" hidden>
+      <div class="sheet-backdrop"></div>
+      <div class="sheet-panel">
+        <div class="sheet-head">
+          <b>업그레이드</b>
+          <span class="pill sm"><span class="coin-icon sm"></span><span id="shopCoins">0</span></span>
+          <button id="shopClose" class="icon-btn" aria-label="닫기">✕</button>
+        </div>
+        <div id="shopList"></div>
+        <div class="sheet-foot"><button id="resetBtn">진행 초기화</button></div>
+      </div>
+    </div>
+
+    <div id="toast" hidden></div>
     <div id="rotate">📱 세로로 돌려 주세요</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
