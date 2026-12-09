@@ -7,6 +7,7 @@ import { COLOR, H, W, ZOOM } from './config';
 import { debounce, localStorageStore } from './storage';
 import { audio } from './audio';
 import { settings } from './settings';
+import { initNative, isNative, preferencesStore } from './native';
 import { BootScene } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { ShopScene } from './scenes/ShopScene';
@@ -19,7 +20,7 @@ const cat = loadDefaultCatalog();
 const q = new URLSearchParams(location.search);
 const DEV_KEYS = ['rep', 'money', 'stock', 'seed', 'cust', 'level', 'new'];
 const devMode = DEV_KEYS.some((k) => q.has(k));
-const saves = new SaveManager(localStorageStore(), devMode ? 'yongsan.save.dev' : 'yongsan.save.v1');
+const saves = new SaveManager(isNative ? preferencesStore : localStorageStore(), devMode ? 'yongsan.save.dev' : 'yongsan.save.v1');
 
 function freshSession(): ShopSession {
   const reputation = Number(q.get('rep') ?? 0);
@@ -86,6 +87,11 @@ async function start() {
     const hidden = document.visibilityState === 'hidden';
     if (hidden) saveNow();
     audio.setPaused(hidden);
+  });
+  // iOS 앱: 홈으로 나가면 즉시 저장하고 소리를 멈춤
+  initNative((active) => {
+    if (!active) saveNow();
+    audio.setPaused(!active);
   });
   // iOS: 소리는 첫 터치 이후에만 켤 수 있음
   const unlock = () => audio.unlock();

@@ -2,6 +2,7 @@
 // 지금은 Web Audio로 즉석 합성한 플레이스홀더 소리. 나중에 진짜 음원으로 바꾸려면
 // SOUND_FILES 에 경로만 넣으면 됩니다 (예: tap: 'sfx/tap.mp3'). 합성음 대신 그 파일을 재생해요.
 import { settings } from './settings';
+import { isNative, nativeHaptic } from './native';
 
 export type SfxKey =
   | 'tap' | 'place' | 'remove' | 'error' | 'bell' | 'pop' | 'toast'
@@ -260,9 +261,10 @@ const SONGS: Record<BgmKey, { bpm: number; chords: number[][]; arp: number[]; le
 export const audio = new AudioEngine();
 export const sfx = (k: SfxKey) => audio.play(k);
 
-/** 진동 (지원하는 기기만). Capacitor로 감싼 뒤엔 @capacitor/haptics 로 바꾸면 아이폰에서도 동작 */
+/** 진동: 아이폰 앱은 탭틱 엔진, 브라우저는 지원하는 기기만 (아이폰 사파리는 미지원) */
 export function haptic(kind: 'light' | 'medium' | 'success' | 'error') {
   if (!settings.get().haptics) return;
+  if (isNative) { nativeHaptic(kind); return; }
   const pattern = { light: 8, medium: 18, success: [10, 40, 18], error: [30, 50, 30] }[kind];
   try { navigator.vibrate?.(pattern); } catch { /* 무시 */ }
 }

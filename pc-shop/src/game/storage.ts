@@ -1,4 +1,4 @@
-// 브라우저용 저장소. iOS(Capacitor) 빌드 때는 아래 capacitorStore 로 바꾸기만 하면 됩니다.
+// 브라우저용 저장소. iOS 앱에서는 native.ts 의 preferencesStore 를 씁니다.
 import type { KeyValueStore } from '../core';
 
 export function localStorageStore(): KeyValueStore {
@@ -15,14 +15,6 @@ export function localStorageStore(): KeyValueStore {
   };
 }
 
-// Capacitor 전환 예 (npm i @capacitor/preferences 후):
-//
-// import { Preferences } from '@capacitor/preferences';
-// export const capacitorStore: KeyValueStore = {
-//   get: async (key) => (await Preferences.get({ key })).value,
-//   set: (key, value) => Preferences.set({ key, value }),
-//   remove: (key) => Preferences.remove({ key }),
-// };
 
 /** 연속 변경을 묶어서 한 번만 저장 */
 export function debounce(fn: () => void, ms: number): () => void {

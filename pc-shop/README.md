@@ -112,3 +112,46 @@ npm run sim       # 밸런스 시뮬레이션 (자동 플레이 봇, 플레이 �
 - 손님 30명을 연속으로 받아도 화면 오브젝트·트윈·메모리 증가 없음 (누수 없음)
 - 번들: Phaser 포함 약 1.6MB (gzip 383KB). 앱 안에 파일로 들어가므로 다운로드 지연 없음
 - 실기기 확인: `npm run dev:host` → 아이폰 Safari에서 `http://<PC IP>:5173/?fps=1` 접속. 조립 화면에서 부품을 끌고, 전원 ON 연출 중에도 55~60fps면 정상
+
+## iOS 앱 빌드 (Capacitor 8)
+
+`ios/` 폴더에 Xcode 프로젝트가 들어 있습니다 (Swift Package Manager 방식이라 CocoaPods 불필요). **Mac + Xcode 16 이상**이 필요해요.
+
+```bash
+npm install
+npm run ios:sync   # 게임을 앱용으로 빌드(dist) → ios/App/App/public 으로 복사
+npm run ios:open   # Xcode 열기
+```
+
+Xcode에서 처음 한 번만:
+
+1. 왼쪽에서 **App** 프로젝트 → TARGETS **App** → **Signing & Capabilities**
+   - **Team**: 본인 Apple 개발자 계정 선택
+   - **Bundle Identifier**: `com.example.yongsanpcshop` 은 임시값. 본인 도메인으로 변경 (예: `com.내이름.yongsan`)
+   - 같은 값을 `capacitor.config.ts` 의 `appId` 에도 맞춰 주세요
+2. 아이폰을 케이블로 연결 → 위쪽 기기 선택 → ▶ 실행 (처음엔 아이폰 설정 > 일반 > VPN 및 기기 관리에서 개발자 신뢰 필요)
+3. 게임 코드를 고친 뒤에는 항상 `npm run ios:sync` 후 다시 ▶
+
+설정해 둔 것:
+
+- 세로 고정 · 아이폰 전용 · 상태바 숨김 · iOS 15 이상 · 한국어 기본
+- 저장: 앱에서는 `@capacitor/preferences`(UserDefaults)에 저장 — iOS가 WebView 저장소를 지워도 세이브가 안전 (`src/game/native.ts`)
+- 진동: `@capacitor/haptics` 탭틱 엔진 (설정에서 끌 수 있음)
+- 홈으로 나가면 즉시 저장하고 소리 멈춤 (`@capacitor/app`)
+- 앱 아이콘·스플래시: 임시 그림 (`ios/App/App/Assets.xcassets`). 1024×1024 불투명 PNG 하나만 바꾸면 됨
+- 앱 빌드에는 디버그 페이지(debug.html)를 넣지 않음 (`vite build --mode app`)
+- 수출 규정 질문 자동 통과 (`ITSAppUsesNonExemptEncryption = NO`)
+
+### App Store 출시
+
+1. [App Store Connect](https://appstoreconnect.apple.com)에서 새 앱 생성 (위 번들 ID 선택, 카테고리: 게임 > 시뮬레이션)
+2. **유료 앱**: 가격 및 사용 가능 여부에서 가격 등급 선택 (유료 앱 계약·세금·은행 정보 입력 필요)
+3. Xcode: 기기를 **Any iOS Device (arm64)** 로 → Product > **Archive** → Distribute App > App Store Connect > Upload
+4. TestFlight로 실기기 테스트 → 스크린샷(6.9"·6.5"), 설명, 개인정보 처리방침 URL(수집 데이터 없음으로 신고) 입력 → 심사 제출
+5. 버전 올릴 때: Xcode의 **Version**(MARKETING_VERSION)과 **Build** 번호를 올리고 다시 Archive
+
+나중에 **무료 + 인앱결제**로 바꾸려면 `@capacitor-community/in-app-purchases` 같은 플러그인(또는 RevenueCat)을 붙이고, 해금 여부를 저장 데이터의 플래그로 확인하는 구조로 바꾸면 됩니다.
+
+### 컴파일 확인 (GitHub Actions)
+
+`.github/workflows/pc-shop-ios.yml` 이 push 때마다 macOS에서 테스트 → `ios:sync` → 서명 없이 시뮬레이터용 `xcodebuild` 를 돌려서 Xcode 프로젝트가 깨지지 않았는지 확인합니다.
