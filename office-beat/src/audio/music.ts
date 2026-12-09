@@ -5,6 +5,7 @@
 import { beatToSec, secPerBeat, type Chart } from '../rhythm/chart';
 import type { AudioEngine } from './AudioEngine';
 import type { ScheduledEvent } from './Scheduler';
+import { elevatorBossa, punchoutDisco, sneakyPizz, trotParty, typingFunk } from './songs';
 import { bass, click, crash, hat, kick, pluck, snare } from './synth';
 
 type Preset = (chart: Chart, ctx: BaseAudioContext) => ScheduledEvent[];
@@ -76,7 +77,7 @@ const metronome: Preset = (chart, ctx) => {
   return ev;
 };
 
-export const PRESETS: Record<string, Preset> = { stampGroove, metronome };
+export const PRESETS: Record<string, Preset> = { stampGroove, elevatorBossa, trotParty, sneakyPizz, typingFunk, punchoutDisco, metronome };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 export function buildGeneratedEvents(chart: Chart, ctx: BaseAudioContext): ScheduledEvent[] {

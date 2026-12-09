@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "punchout",
+  "title": "퇴근 카드 찍기",
+  "bpm": 124,
+  "offsetMs": 0,
+  "lengthBeats": 100,
+  "approachBeats": 2,
+  "order": 6,
+  "view": "punchout",
+  "music": {"type":"generated","preset":"punchoutDisco"},
+  "events": [
+    { "beat": 85, "type": "countdown" },
+    { "beat": 86, "type": "countdown" },
+    { "beat": 87, "type": "countdown" }
+  ],
+  "notes": [
+    { "beat": 10, "type": "tap" },
+    { "beat": 14, "type": "tap" },
+    { "beat": 18, "type": "tap" },
+    { "beat": 22, "type": "tap" },
+    { "beat": 26, "type": "double", "gap": 0.5 },
+    { "beat": 30, "type": "tap" },
+    { "beat": 34, "type": "tap" },
+    { "beat": 38, "type": "hold", "len": 1.5 },
+    { "beat": 42, "type": "tap" },
+    { "beat": 46, "type": "tap" },
+    { "beat": 50, "type": "double", "gap": 0.5 },
+    { "beat": 54, "type": "tap" },
+    { "beat": 58, "type": "tap" },
+    { "beat": 62, "type": "hold", "len": 1.5 },
+    { "beat": 66, "type": "tap" },
+    { "beat": 70, "type": "tap" },
+    { "beat": 74, "type": "double", "gap": 0.5 },
+    { "beat": 78, "type": "tap" },
+    { "beat": 82, "type": "tap" },
+    { "beat": 88, "type": "tap" }
+  ]
+}

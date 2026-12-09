@@ -3,7 +3,7 @@
 직장 생활 소재 원버튼 리듬 미니게임 모음. TypeScript + Phaser 3 + Vite, 오디오는 Web Audio API 직접 제어.
 세로 390×844 기준, 서버 없음.
 
-**현재: 2단계 — 채보 JSON 구조 + 채보 편집 모드** (1단계: 리듬 엔진·캘리브레이션·테스트 스테이지)
+**현재: 3단계 — 스테이지 6종 + 결과 화면** (1단계: 리듬 엔진·캘리브레이션, 2단계: 채보 JSON·편집 모드)
 
 ## 실행
 
@@ -20,6 +20,25 @@ npm run sync-test    # (dev 서버 켠 상태) 헤드리스 크롬 자동 싱크
 URL 옵션
 - `?debug` : 오디오 시계 상태, 마지막 탭 오차(ms), 박자 램프, FPS 표시. 판정 팝업에 ms도 표시
 - `?jank=30` : 매 프레임 30ms씩 메인 스레드를 일부러 막아 프레임 저하 상황 재현
+- `?autoplay` : 자동 연주 (화면·연출 확인용, 판정은 전부 Perfect)
+
+키보드(PC): Space / F / J = 탭(누르고 있으면 홀드), Esc = 일시정지
+
+## 스테이지 (3단계)
+
+| # | 스테이지 | view | BPM | 신호 → 입력 | double | hold |
+|---|---|---|---|---|---|---|
+| 1 | 결재 도장 | `stamp` | 120 | 서류 "슉" 2박 뒤 노란 칸에서 탭 | 서류 2장 | 두꺼운 보고서 (끝날 때까지 꾹) |
+| 2 | 엘리베이터 | `elevator` | 110 | "타닥타닥 잠깐만요!" 사람이 문 앞에 오면 [닫힘] | 두 명 연달아 | 사장님: [열림] 꾹 → 타면 떼기 |
+| 3 | 회식 건배 | `toast` | 130 | 부장님 "우리 팀의~ / 발전을!" 다음 박에 "위하여!" | 위하여 ×2 | 원~샷! (다 마실 때까지) |
+| 4 | 몰래 탭 닫기 | `tabclose` | 100 | 구두 "뚜벅×3" 다음 박에 엑셀로 전환. 가벼운 발소리+흥얼 = 동료(가짜) | "아 그리고!" | 부장님이 뒤에서 지켜보는 동안 꾹 |
+| 5 | 키보드 타자 | `typing` | 96 | 부장님이 4박 동안 친 리듬을 다음 4박에 그대로 | — | ㅋㅋㅋㅋ (누르는 동안 입력) |
+| 6 | 퇴근 카드 찍기 | `punchout` | 124 | 앞 사람 "삑" 2박 뒤 내 카드 "삑". 마지막 노트 = 18:00:00 | 사원증+출입증 | 카드 인식 중 꾹 |
+
+- 판정: Perfect ±45ms / Good ±100ms / 그 밖 Miss (`src/config.ts`).
+- 홀드: 누르는 순간 판정 + 끝 판정. 끝보다 100ms 넘게 일찍 떼면 Miss, 끝까지 누르고 있으면 끝 시각에 자동 Perfect(늦게 떼는 건 상관없음).
+- 평가: 정확도 = (Perfect + Good×0.7) ÷ 판정 수 → **S 93% / A 80% / B 60% / 그 아래 C** (`src/rhythm/Judge.ts`의 `GRADE_CUTS`).
+- 결과 화면: 평가 도장 + 스테이지별 부장님 한마디(평가마다 2개 중 무작위, 각 view 파일 맨 아래 `comments`) + 평균 오차가 치우치면 "싱크 보정값에 반영".
 
 ## 채보 (stages/*.json)
 
@@ -35,7 +54,11 @@ URL 옵션
   "lengthBeats": 80,             // 이 박이 지나면 스테이지 종료
   "approachBeats": 2,            // 서류가 나타나 판정선까지 오는 박 수 (신호음도 이만큼 앞에서 울림)
   "order": 1,                    // 메뉴 순서 (작을수록 위, 생략하면 100)
+  "view": "stamp",               // 어느 스테이지 화면으로 플레이할지 (위 표의 view, 생략하면 stamp)
   "music": {"type":"generated","preset":"stampGroove"},
+  "events": [                    // (선택) 판정 없는 화면 연출
+    { "beat": 26, "type": "fake" }          // tabclose: 가짜 발소리(동료). punchout: "countdown" = 3·2·1
+  ],
   "notes": [
     { "beat": 8, "type": "tap" },
     { "beat": 41.5, "type": "tap" },             // 0.5 = 8분음표 엇박
@@ -49,7 +72,9 @@ URL 옵션
 - 노트 위치는 **박 단위**. BPM만 바꾸면 전체가 따라온다.
 - 곡 시간(초) = `offsetMs/1000 + beat × 60/bpm`
 - 잘못 쓰면 메뉴/테스트에서 "채보 오류: notes[3]: hold에는 0보다 큰 len이 필요합니다" 처럼 알려 준다.
-- 지금 게임 화면은 `double`을 탭 2개로 판정하고, `hold`는 누르는 순간만 판정한다(놓는 판정·전용 연출은 3단계).
+- `double`은 탭 2개, `hold`는 누름 + 뗌 2개로 판정한다.
+- 같은 채보를 다른 `view`로 바꿔 끼워도 플레이된다 (모든 화면이 tap/double/hold를 처리).
+- 생성 음악은 0~3박이 카운트인, `lengthBeats - 8`박에 마무리 한 방. 노트는 8박부터, 마무리 박 전까지 두는 것을 권장.
 
 ### 음악 교체
 
@@ -62,7 +87,11 @@ URL 옵션
 4. "곡 길이를 음원에 맞추기"로 lengthBeats 설정.
 
 예제: `music/sample-105bpm.mp3` (`scripts/make-sample-music.py`로 numpy 합성한 저작권 없는 음원, 첫 박 420ms) + `stages/sample-file.json`.
-코드 생성 비트 preset은 `src/audio/music.ts`의 `stampGroove`, `metronome`.
+코드 생성 비트 preset: `stampGroove`, `elevatorBossa`, `trotParty`, `sneakyPizz`, `typingFunk`, `punchoutDisco`, `metronome` (`src/audio/music.ts`, `src/audio/songs.ts`).
+
+### 새 스테이지 화면 추가
+1. `src/stage/views/`에 `StageView`를 상속한 파일을 만든다 (`build` 화면, `cues` 신호음, `update(t)` 위치, `onHit/onMiss/onEmpty/onHoldStart/onHoldEnd` 리액션). 시계·판정·입력·일시정지·결과는 공통 씬이 처리한다.
+2. `src/stage/views/index.ts`에 등록하고, 채보에 `"view": "이름"`.
 
 ## 채보 편집 모드 (메뉴 → 채보 편집)
 
@@ -102,7 +131,7 @@ PC 키보드: Space 재생/정지 · R 녹음 · F/J/D/K 탭(녹음) · Z 되돌
 
 처음 실행하면 자동으로 열린다(메뉴에서 다시 가능). 100BPM 클릭 20번 중 처음 4번은 버리고, 16번의 (탭 − 박자) 오차에서
 이상치를 걸러낸 중앙값을 저장. 결과 화면에서 클릭과 램프를 보며 ±1/±10ms 미세 조정 가능.
-스테이지 결과 화면에서 평균 오차가 15ms 넘게 치우치면 "보정값에 반영" 버튼이 나온다.
+스테이지 결과 화면에서 평균 오차가 15ms 넘게 치우치면 "싱크 보정값에 반영" 버튼이 나온다(홀드 뗌은 계산에서 제외).
 
 ## 구조
 
@@ -115,11 +144,12 @@ src/
   audio/AudioClock.ts     songTime(시작 위치·재생 속도 포함), event.timeStamp → 오디오 시간
   audio/Scheduler.ts      lookahead 스케줄러
   audio/SongPlayer.ts     음악(생성/파일) + 신호음 재생
-  audio/music.ts          생성 비트 preset, 음원 파일 로딩(music/ 번들)
-  audio/synth.ts          킥·스네어·하이햇·클릭·도장·신호음 합성
+  audio/music.ts          생성 비트 preset 목록, 음원 파일 로딩(music/ 번들)
+  audio/songs.ts          스테이지 2~6 생성 음악 (보사노바·트로트·피치카토·펑크·디스코)
+  audio/synth.ts          악기·효과음 합성 (도장, 문, 술잔, 키보드, 카드 삑, 목소리 블립…)
   rhythm/chart.ts         채보 스키마 v1·검증·직렬화 (+ chart.test.ts)
   rhythm/charts.ts        stages/*.json 자동 등록
-  rhythm/Judge.ts         판정 (+ Judge.test.ts)
+  rhythm/Judge.ts         판정: 누름/뗌(홀드), 평가 S/A/B/C (+ Judge.test.ts)
   rhythm/calibrate.ts     캘리브레이션 계산
   rhythm/tempo.ts         탭 → BPM·오프셋 회귀
   editor/EditorModel.ts   편집 로직: 스냅·녹음 구간·덮어쓰기·되돌리기 (+ 테스트)
@@ -128,7 +158,12 @@ src/
   platform/storage.ts     저장소 래퍼 (→ Capacitor Preferences로 교체)
   platform/safeArea.ts    safe-area-inset → 게임 좌표
   platform/tapInput.ts    판정·녹음용 DOM 입력 (누름/뗌)
-  scenes/                 Title, Menu, Calibration, StageStamp, Editor, Debug
+  scenes/RhythmStageScene 공통 리듬 씬: 시계·판정·탭/홀드 입력·일시정지 (view만 갈아 끼움)
+  scenes/ResultScene      결과 화면: 평가 도장·판정 수·부장님 한마디·보정 추천
+  scenes/                 그 밖에 Title, Menu, Calibration, Editor, Debug
+  stage/StageView.ts      스테이지 화면 인터페이스
+  stage/art.ts            부장님·동료 캐릭터(표정), 연출 글자
+  stage/views/*.ts        스테이지 화면 6종 + 등록(index.ts)
   ui/ui.ts                텍스트·버튼·토스트, 레티나용 내부 해상도(카메라 줌)
   ui/domPanel.ts          편집기 설정/JSON 패널 (HTML)
 stages/                   채보 JSON

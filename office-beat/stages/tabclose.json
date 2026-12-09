@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "tabclose",
+  "title": "몰래 탭 닫기",
+  "bpm": 100,
+  "offsetMs": 0,
+  "lengthBeats": 96,
+  "approachBeats": 3,
+  "order": 4,
+  "view": "tabclose",
+  "music": {"type":"generated","preset":"sneakyPizz"},
+  "events": [
+    { "beat": 26, "type": "fake" },
+    { "beat": 44, "type": "fake" },
+    { "beat": 64, "type": "fake" },
+    { "beat": 80, "type": "fake" }
+  ],
+  "notes": [
+    { "beat": 8, "type": "tap" },
+    { "beat": 14, "type": "tap" },
+    { "beat": 20, "type": "tap" },
+    { "beat": 32, "type": "tap" },
+    { "beat": 38, "type": "double", "gap": 1 },
+    { "beat": 50, "type": "tap" },
+    { "beat": 56, "type": "hold", "len": 3 },
+    { "beat": 70, "type": "tap" },
+    { "beat": 75, "type": "double", "gap": 0.5 },
+    { "beat": 84, "type": "tap" }
+  ]
+}

@@ -7,6 +7,7 @@
   "lengthBeats": 80,
   "approachBeats": 2,
   "order": 1,
+  "view": "stamp",
   "music": {"type":"generated","preset":"stampGroove"},
   "notes": [
     { "beat": 8, "type": "tap" },

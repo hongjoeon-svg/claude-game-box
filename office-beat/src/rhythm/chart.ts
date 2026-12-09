@@ -31,7 +31,16 @@ export interface Chart {
   approachBeats: number;
   /** 메뉴 정렬 순서 (작을수록 위). 기본 100 */
   order: number;
+  /** 어느 스테이지 화면으로 플레이할지 (stamp, elevator, toast, tabclose, typing, punchout). 기본 stamp */
+  view: string;
+  /** 화면 전용 연출 (판정 없음). 예: {"beat": 30, "type": "fake"} = 가짜 신호 */
+  events: ChartEvent[];
   notes: ChartNote[];
+}
+
+export interface ChartEvent {
+  beat: number;
+  type: string;
 }
 
 export const NOTE_TYPES: NoteType[] = ['tap', 'hold', 'double'];
@@ -92,7 +101,31 @@ export function parseChart(raw: unknown): Chart {
     return note;
   });
   notes.sort((a, b) => a.beat - b.beat);
-  return { version: CHART_VERSION, id: str('id'), title: str('title'), bpm, offsetMs: num('offsetMs', 0), lengthBeats, music, approachBeats, order: num('order', 100), notes };
+
+  const view = r.view === undefined ? 'stamp' : r.view;
+  if (typeof view !== 'string' || !view.trim()) fail('"view"는 문자열이어야 합니다');
+  if (r.events !== undefined && !Array.isArray(r.events)) fail('"events"는 배열이어야 합니다');
+  const events: ChartEvent[] = ((r.events as unknown[] | undefined) ?? []).map((e, i) => {
+    const o = e as Record<string, unknown>;
+    if (typeof o !== 'object' || o === null || typeof o.beat !== 'number' || !Number.isFinite(o.beat) || typeof o.type !== 'string')
+      fail(`events[${i}]는 {"beat": 숫자, "type": "문자열"} 이어야 합니다`);
+    return { beat: o.beat as number, type: o.type as string };
+  });
+  events.sort((a, b) => a.beat - b.beat);
+  return {
+    version: CHART_VERSION,
+    id: str('id'),
+    title: str('title'),
+    bpm,
+    offsetMs: num('offsetMs', 0),
+    lengthBeats,
+    music,
+    approachBeats,
+    order: num('order', 100),
+    view: (view as string).trim(),
+    events,
+    notes,
+  };
 }
 
 export function secPerBeat(chart: Pick<Chart, 'bpm'>): number {
@@ -107,21 +140,33 @@ export function secToBeat(chart: Pick<Chart, 'bpm' | 'offsetMs'>, t: number): nu
   return (t - chart.offsetMs / 1000) / secPerBeat(chart);
 }
 
-/** 판정에 쓰는 탭 시점들. double은 탭 2개로, hold는 누르는 순간(놓는 판정은 3단계). */
+/** 판정 시점. tap=누름 1개, double=누름 2개, hold=누름 + 뗌 */
 export interface JudgePoint {
   time: number;
+  /** 같은 시점의 박 (화면 연출용) */
+  beat: number;
   noteIndex: number;
   /** double의 두 번째 탭이면 1 */
   part: number;
+  kind: 'press' | 'release';
 }
 
 export function judgePoints(chart: Chart): JudgePoint[] {
   const pts: JudgePoint[] = [];
+  const add = (beat: number, noteIndex: number, part: number, kind: JudgePoint['kind']) =>
+    pts.push({ time: beatToSec(chart, beat), beat, noteIndex, part, kind });
   chart.notes.forEach((n, i) => {
-    pts.push({ time: beatToSec(chart, n.beat), noteIndex: i, part: 0 });
-    if (n.type === 'double') pts.push({ time: beatToSec(chart, n.beat + (n.gap ?? DEFAULT_DOUBLE_GAP)), noteIndex: i, part: 1 });
+    add(n.beat, i, 0, 'press');
+    if (n.type === 'double') add(n.beat + (n.gap ?? DEFAULT_DOUBLE_GAP), i, 1, 'press');
+    if (n.type === 'hold') add(n.beat + (n.len ?? MIN_HOLD_LEN), i, 1, 'release');
   });
-  return pts.sort((a, b) => a.time - b.time);
+  // 같은 시각이면 뗌을 먼저 (앞 홀드를 떼고 바로 다음 노트를 누르는 경우)
+  return pts.sort((a, b) => a.time - b.time || (a.kind === b.kind ? 0 : a.kind === 'release' ? -1 : 1));
+}
+
+/** 각 판정 시점이 홀드의 뗌이면 그 누름 시점의 인덱스, 아니면 -1 */
+export function releasePairs(points: readonly JudgePoint[]): number[] {
+  return points.map((p) => (p.kind === 'release' ? points.findIndex((q) => q.kind === 'press' && q.noteIndex === p.noteIndex) : -1));
 }
 
 const round = (x: number, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
@@ -137,6 +182,7 @@ export function serializeChart(c: Chart): string {
     lengthBeats: round(c.lengthBeats),
     approachBeats: round(c.approachBeats),
     order: c.order,
+    view: c.view || 'stamp',
     music: c.music,
   };
   const lines = Object.entries(head).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
@@ -148,7 +194,11 @@ export function serializeChart(c: Chart): string {
       if (n.type === 'double') o.gap = round(n.gap ?? DEFAULT_DOUBLE_GAP);
       return '    ' + JSON.stringify(o).replace(/,"/g, ', "').replace(/":/g, '": ').replace(/^\{/, '{ ').replace(/\}$/, ' }');
     });
-  return `{\n${lines.join(',\n')},\n  "notes": [\n${notes.join(',\n')}\n  ]\n}\n`;
+  const evs = [...(c.events ?? [])]
+    .sort((a, b) => a.beat - b.beat)
+    .map((e) => `    { "beat": ${round(e.beat)}, "type": ${JSON.stringify(e.type)} }`);
+  const evBlock = evs.length ? `  "events": [\n${evs.join(',\n')}\n  ],\n` : '';
+  return `{\n${lines.join(',\n')},\n${evBlock}  "notes": [\n${notes.join(',\n')}\n  ]\n}\n`;
 }
 
 export function newChart(id = 'new-stage', title = '새 스테이지'): Chart {
@@ -162,6 +212,8 @@ export function newChart(id = 'new-stage', title = '새 스테이지'): Chart {
     music: { type: 'generated', preset: 'metronome' },
     approachBeats: 2,
     order: 100,
+    view: 'stamp',
+    events: [],
     notes: [],
   };
 }

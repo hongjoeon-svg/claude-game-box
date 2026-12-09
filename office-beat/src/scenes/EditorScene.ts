@@ -21,7 +21,8 @@ import { fitTempo, MIN_TEMPO_TAPS } from '../rhythm/tempo';
 import { clock, debugInfo, engine, taps } from '../services';
 import { copyText, downloadText, el, field, isPanelOpen, openPanel } from '../ui/domPanel';
 import { button, setButtonLabel, setupCamera, text, toast, toDesign } from '../ui/ui';
-import type { StageData } from './StageStampScene';
+import type { StageData } from './RhythmStageScene';
+import { VIEW_LABELS, VIEW_NAMES } from '../stage/views';
 
 type Mode = 'stopped' | 'playing' | 'recording' | 'tempo';
 
@@ -141,15 +142,26 @@ export class EditorScene extends Phaser.Scene {
     this.ui.add(text(this, cx, this.tlTop + 8, '편집할 채보를 고르세요', 14, { color: COLORS.sub, bold: false }));
 
     const drafts = await draftIds();
-    let y = this.tlTop + 70;
-    const add = (label: string, fn: () => void, fill?: number) => {
-      this.ui.add(button(this, cx, y, 320, 54, label, fn, { size: 15, fill }));
-      y += 64;
+    // 위: 새 채보 / JSON (자동 테스트가 PICKER_NEW 위치를 쓴다), 가운데: 채보 목록, 아래: 메뉴로
+    const top = this.tlTop + 66;
+    this.ui.add(
+      button(this, cx - 81, top, 156, 50, '+ 새 채보', () => {
+        let n = 1;
+        const used = new Set([...CHART_ENTRIES.map((e) => e.chart?.id), ...drafts]);
+        while (used.has(`stage-${n}`)) n++;
+        void this.openChart(newChart(`stage-${n}`, `새 스테이지 ${n}`), null);
+      }, { size: 15, fill: COLORS.accent }),
+    );
+    this.ui.add(button(this, cx + 81, top, 156, 50, 'JSON 붙여넣기', () => this.openImport(), { size: 15 }));
+    let y = top + 64;
+    const add = (label: string, fn: () => void) => {
+      this.ui.add(button(this, cx, y, 330, 44, label, fn, { size: 14 }));
+      y += 52;
     };
     for (const e of CHART_ENTRIES) {
       if (!e.chart) {
         this.ui.add(text(this, cx, y, `${e.file}: ${e.error}`, 12, { color: COLORS.accentCss, wrap: 330 }));
-        y += 50;
+        y += 46;
         continue;
       }
       const c = e.chart;
@@ -160,14 +172,7 @@ export class EditorScene extends Phaser.Scene {
       const d = await loadDraft(id);
       if (d) add(`${d.title}  ·  임시저장만 있음`, () => void this.openChart(d, null));
     }
-    add('+ 새 채보', () => {
-      let n = 1;
-      const used = new Set([...CHART_ENTRIES.map((e) => e.chart?.id), ...drafts]);
-      while (used.has(`stage-${n}`)) n++;
-      void this.openChart(newChart(`stage-${n}`, `새 스테이지 ${n}`), null);
-    }, COLORS.accent);
-    add('JSON 붙여넣어 열기', () => this.openImport());
-    add('메뉴로', () => this.scene.start('Menu'));
+    this.ui.add(button(this, cx, Math.max(y + 20, GAME_H - safeInsets(this.game.canvas).bottom - 50), 200, 48, '메뉴로', () => this.scene.start('Menu'), { size: 15 }));
   }
 
   private async openEntry(c: Chart): Promise<void> {
@@ -360,7 +365,7 @@ export class EditorScene extends Phaser.Scene {
     } else {
       // 미리듣기: 노트 위치에서 "틱"
       this.player.setExtraEvents(
-        judgePoints(c).map((p) => ({ t: p.time, play: (w: number, o: AudioNode) => pluck(engine.ctx, o, w, p.part ? 1318.5 : 1568, 0.12, 0.06) })),
+        judgePoints(c).filter((p) => p.kind === 'press').map((p) => ({ t: p.time, play: (w: number, o: AudioNode) => pluck(engine.ctx, o, w, p.part ? 1318.5 : 1568, 0.12, 0.06) })),
       );
     }
     this.player.play(fromT, this.rate, 0.25);
@@ -688,7 +693,7 @@ export class EditorScene extends Phaser.Scene {
       toast(this, this.musicError, this.tlTop + 40, 3000);
       return;
     }
-    this.scene.start('StageStamp', { chart: cloneChart(this.model.chart), returnTo: 'Editor' } satisfies StageData);
+    this.scene.start('Stage', { chart: cloneChart(this.model.chart), returnTo: 'Editor' } satisfies StageData);
   }
 
   // ───────────────────────── 패널 ─────────────────────────
@@ -705,6 +710,8 @@ export class EditorScene extends Phaser.Scene {
       const offset = inp(c.offsetMs, 'number', '1');
       const length = inp(c.lengthBeats, 'number', '1');
       const approach = inp(c.approachBeats, 'number', '0.5');
+      const view = el('select', {}, VIEW_NAMES.map((v) => el('option', { value: v, textContent: `${VIEW_LABELS[v] ?? v} (${v})` })));
+      view.value = VIEW_NAMES.includes(c.view) ? c.view : 'stamp';
       const musicType = el('select', {}, [el('option', { value: 'generated', textContent: '코드 생성 비트' }), el('option', { value: 'file', textContent: '음원 파일' })]);
       musicType.value = c.music.type;
       const preset = el('select', {}, PRESET_NAMES.map((p) => el('option', { value: p, textContent: p })));
@@ -731,7 +738,8 @@ export class EditorScene extends Phaser.Scene {
       field(body, 'BPM', bpm, 'BPM을 바꿔도 노트는 박 위치를 유지해요');
       field(body, 'offsetMs (음원에서 첫 박 위치)', offset);
       field(body, '곡 길이 (박)', length);
-      field(body, '서류가 미리 보이는 박 수 (approachBeats)', approach);
+      field(body, '스테이지 화면 (view)', view, '테스트 플레이에서 이 화면으로 플레이해요');
+      field(body, '신호가 미리 오는 박 수 (approachBeats)', approach, '결재 도장·엘리베이터에서 사용');
       const order = inp(c.order, 'number', '1');
       field(body, '메뉴 순서 (작을수록 위)', order);
       field(body, '음악', musicType);
@@ -742,7 +750,7 @@ export class EditorScene extends Phaser.Scene {
 
       const apply = () => {
         const music = musicType.value === 'file' ? { type: 'file' as const, path: path.value.trim() } : { type: 'generated' as const, preset: preset.value };
-        const next = { ...cloneChart(c), title: title.value, id: id.value.trim(), bpm: Number(bpm.value), offsetMs: Number(offset.value), lengthBeats: Number(length.value), approachBeats: Number(approach.value), order: Number(order.value), music };
+        const next = { ...cloneChart(c), title: title.value, id: id.value.trim(), bpm: Number(bpm.value), offsetMs: Number(offset.value), lengthBeats: Number(length.value), approachBeats: Number(approach.value), order: Number(order.value), view: view.value, music };
         try {
           const valid = parseChart(JSON.parse(serializeChart(next)));
           const { notes: _n, ...meta } = valid;

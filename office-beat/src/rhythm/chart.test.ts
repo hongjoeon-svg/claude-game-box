@@ -23,6 +23,20 @@ describe('chart v1', () => {
     expect(serializeChart(back)).toBe(serializeChart(c));
   });
 
+  it('view·events 왕복, 기본값', () => {
+    const c = newChart('x', '엑스');
+    c.view = 'tabclose';
+    c.events = [{ beat: 9, type: 'fake' }, { beat: 3, type: 'fake' }];
+    const back = parseChart(JSON.parse(serializeChart(c)));
+    expect(back.view).toBe('tabclose');
+    expect(back.events).toEqual([{ beat: 3, type: 'fake' }, { beat: 9, type: 'fake' }]);
+    expect(serializeChart(back)).toBe(serializeChart(c));
+    const plain = parseChart({ id: 'a', title: 'a', bpm: 120, lengthBeats: 8, music: { type: 'generated', preset: 'metronome' }, notes: [] });
+    expect(plain.view).toBe('stamp');
+    expect(plain.events).toEqual([]);
+    expect(serializeChart(plain)).not.toContain('events');
+  });
+
   it('노트 한 줄에 하나', () => {
     const c = newChart();
     c.notes = [{ beat: 1, type: 'tap' }];

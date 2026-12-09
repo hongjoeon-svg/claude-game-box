@@ -1,7 +1,8 @@
 // 자동 싱크 테스트 (헤드리스 크롬). "들리는 박자 + 40ms" 시각에 정확히 터치를 넣어 확인한다.
 //  1) 캘리브레이션이 약 +40ms를 잡는지
-//  2) 보정 후 스테이지 판정 평균 오차가 0 근처인지 (생성 음악 / 음원 파일)
+//  2) 보정 후 스테이지 6종 + 음원 파일 예제에서 판정 평균 오차가 0 근처인지 (홀드는 끝까지 누르고 뗌)
 //  3) ?jank=40 (약 15fps)에서도 판정이 밀리지 않는지
+//  STAGES=0,2 처럼 메뉴 번호를 주면 그 스테이지만 (기본: 전부)
 //  4) 편집기에서 음악에 맞춰 탭한 노트가 정확한 박에 기록되는지 (홀드 포함)
 // 실행: npm run dev 를 띄운 상태에서 npm run sync-test
 // (로컬에 playwright가 없으면: npm i -D playwright && npx playwright install chromium)
@@ -13,8 +14,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowEpoch = () => performance.timeOrigin + performance.now();
 
 // 화면 좌표 (390×844, safe area 0 기준)
-const MENU = { stamp: 240, file: 322, editor: 414 }; // stages 정렬: stamp(order 1), sample-file(order 900)
-const PICKER_NEW = 276;
+// src/scenes/MenuScene.ts 의 MENU_LAYOUT 과 같아야 한다
+const MENU_FIRST = 196;
+const MENU_STEP = 62;
+const STAGE_NAMES = ['결재 도장', '엘리베이터', '회식 건배', '몰래 탭 닫기', '키보드 타자', '퇴근 카드', '음원 파일 예제'];
+const menuY = (n) => MENU_FIRST + MENU_STEP * n;
+const MENU_EDITOR = { x: 116, y: menuY(STAGE_NAMES.length) + 14 };
+const PICKER_NEW = { x: 114, y: 144 }; // 편집기 목록의 "+ 새 채보"
 const ROW_A = 688; // 편집기 버튼 줄
 const BTN = { play: 145, rec: 245 };
 
@@ -76,30 +82,70 @@ async function main() {
   console.log(`캘리브레이션: ${cal?.offsetMs}ms (기대값 약 +${DEVICE_LAG_MS}ms)`);
 
   // ── 2·3. 스테이지 ──
-  const runs = [
-    { name: '결재 도장', jank: 0, menuY: MENU.stamp },
-    { name: '결재 도장', jank: 40, menuY: MENU.stamp },
-    { name: '음원 파일 예제', jank: 0, menuY: MENU.file },
-  ];
+  const only = process.env.STAGES ? process.env.STAGES.split(',').map(Number) : null;
+  const runs = STAGE_NAMES.map((name, n) => ({ name, n, jank: 0 }));
+  runs.push({ name: '결재 도장', n: 0, jank: 40 }, { name: '키보드 타자', n: 4, jank: 40 });
+  const onlyJank = process.env.JANK ? Number(process.env.JANK) : null;
   results.stages = [];
   for (const r of runs) {
+    if (only && !only.includes(r.n)) continue;
+    if (onlyJank !== null && r.jank !== onlyJank) continue;
     await page.goto(URL + '?test' + (r.jank ? `&jank=${r.jank}` : ''));
     await sleep(800);
     await tap(195, 500); // 타이틀 → 메뉴
     await sleep(800);
-    await tap(195, r.menuY);
-    await page.waitForFunction(() => window.__ob && window.__ob.times && window.__ob.stage.state === 'playing', null, { timeout: 15000 });
+    await tap(195, menuY(r.n));
+    await page.waitForFunction(() => window.__ob && window.__ob.points && window.__ob.stage.state === 'playing', null, { timeout: 15000 });
     await sleep(200);
-    const { times, end } = await page.evaluate(() => ({ times: window.__ob.times, end: window.__ob.stage.endTime }));
-    for (const t of times) {
-      await waitUntil((await heardAt(page, t)) - 300);
-      await tapAt(cdp, (await heardAt(page, t)) + DEVICE_LAG_MS, 195, 650);
+    const { points, end } = await page.evaluate(() => {
+      // 진단용: 빈 탭 시각 기록
+      const j = window.__ob.judge;
+      const orig = j.tap.bind(j);
+      window.__ob.empties = [];
+      j.tap = (t) => {
+        const r = orig(t);
+        if (r.kind === 'empty') window.__ob.empties.push(t);
+        return r;
+      };
+      return { points: window.__ob.points, end: window.__ob.stage.endTime };
+    });
+    // 누름 → 손가락 내림, 홀드면 뗌 시각에 올림, 아니면 30ms 뒤 올림
+    const acts = [];
+    points.forEach((p) => {
+      if (p.kind !== 'press') return;
+      const rel = points.find((q) => q.kind === 'release' && q.noteIndex === p.noteIndex);
+      acts.push({ t: p.time, type: 'touchStart' });
+      acts.push(rel ? { t: rel.time, type: 'touchEnd' } : { t: p.time, type: 'touchEnd', extra: 30 });
+    });
+    acts.sort((a, b) => a.t + (a.extra || 0) / 1000 - (b.t + (b.extra || 0) / 1000));
+    // 1.5초 구간씩 묶어서 들리는 시각을 한 번에 계산 (프레임이 느리면 evaluate 한 번이 한 프레임씩 걸려서
+    // 탭마다 계산하면 빠른 구간에서 테스트가 박자를 못 따라간다)
+    for (let i = 0; i < acts.length; ) {
+      const group = [];
+      while (i < acts.length && (group.length === 0 || acts[i].t < group[0].t + 1.5)) group.push(acts[i++]);
+      await waitUntil((await heardAt(page, group[0].t)) - 300);
+      const heard = await page.evaluate((ts) => ts.map((t) => performance.timeOrigin + window.__ob.clock.heardPerfMsForSong(t)), group.map((a) => a.t));
+      for (let k = 0; k < group.length; k++) await touch(cdp, group[k].type, heard[k] + DEVICE_LAG_MS + (group[k].extra || 0), 195, 650);
     }
     await waitUntil((await heardAt(page, end)) + 1500);
     await Promise.all(pending.splice(0));
-    const s = await page.evaluate(() => ({ ...window.__ob.judge.stats(), fps: window.__ob.stage.game.loop.actualFps, state: window.__ob.stage.state }));
-    console.log(`${r.name} jank=${r.jank}ms fps≈${s.fps.toFixed(0)}  P/G/M=${s.perfect}/${s.good}/${s.miss}  빈탭=${s.empty}  평균오차=${(s.meanDelta * 1000).toFixed(1)}ms  ±${(s.stdDelta * 1000).toFixed(1)}ms  결과화면=${s.state === 'result'}`);
+    await page.waitForFunction(() => window.__ob.result, null, { timeout: 10000 }).catch(() => {});
+    const s = await page.evaluate(() => ({ ...window.__ob.judge.stats(), fps: window.__ob.stage.game.loop.actualFps, result: window.__ob.result?.grade ?? null }));
+    console.log(`${r.name} jank=${r.jank}ms fps≈${s.fps.toFixed(0)}  P/G/M=${s.perfect}/${s.good}/${s.miss}  빈탭=${s.empty}  평균오차=${(s.meanDelta * 1000).toFixed(1)}ms  ±${(s.stdDelta * 1000).toFixed(1)}ms  평가=${s.result}`);
+    if (s.miss || s.empty) {
+      const d = await page.evaluate(() => ({
+        missed: window.__ob.judge.results.flatMap((r, i) => (r.grade === 'miss' ? [[i, window.__ob.points[i].kind, +window.__ob.points[i].time.toFixed(3)]] : [])),
+        empties: window.__ob.empties.map((t) => +t.toFixed(3)),
+      }));
+      console.log('   놓친 시점', JSON.stringify(d.missed), ' 빈 탭 시각', JSON.stringify(d.empties));
+    }
     results.stages.push(s);
+  }
+
+  if (process.env.SKIP_EDITOR) {
+    await browser.close();
+    console.log(results.stages.every((s) => s.miss === 0 && s.empty === 0) ? '✅ (스테이지만) 통과' : '❌ (스테이지만) 실패');
+    process.exit(0);
   }
 
   // ── 4. 편집기 녹음 ──
@@ -109,9 +155,9 @@ async function main() {
   await sleep(800);
   await tap(195, 500);
   await sleep(800);
-  await tap(195, MENU.editor);
+  await tap(MENU_EDITOR.x, MENU_EDITOR.y);
   await sleep(800);
-  await tap(195, PICKER_NEW); // 새 채보 (120 BPM, 그리드 1/4)
+  await tap(PICKER_NEW.x, PICKER_NEW.y); // 새 채보 (120 BPM, 그리드 1/4)
   await page.waitForFunction(() => window.__ob?.editor?.model);
   await sleep(500);
   await tap(BTN.rec, ROW_A);
@@ -142,7 +188,7 @@ async function main() {
   console.log(`편집기 녹음: ${JSON.stringify(ed.notes)}  임시저장=${ed.draft}  → ${editorOk ? '일치' : '불일치'}`);
   await browser.close();
 
-  const stagesOk = results.stages.every((s) => s.miss === 0 && Math.abs(s.meanDelta) < 0.01 && s.perfect >= s.total - 1 && s.state === 'result');
+  const stagesOk = results.stages.every((s) => s.miss === 0 && s.empty === 0 && Math.abs(s.meanDelta) < 0.01 && s.perfect >= s.total - 1 && s.result === 'S');
   const ok = Math.abs(results.calibrationMs - DEVICE_LAG_MS) <= 8 && stagesOk && editorOk;
   console.log(ok ? '✅ 싱크 테스트 통과' : '❌ 싱크 테스트 실패');
   process.exit(ok ? 0 : 1);
