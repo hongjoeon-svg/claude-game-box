@@ -187,6 +187,22 @@ var CONFIG = {
     efficiency: 0.5,      // 켜놓고 방치할 때 대비 효율 (광고 보면 2배)
   },
 
+  // ---- 보상형 광고 (지금은 가짜 광고. ads.js 참고) ---------------------------
+  ads: {
+    fakeSeconds: 3,        // 가짜 광고 길이(초)
+    offlineMult: 2,        // 복귀 팝업: 광고 보면 오프라인 수익 ×2
+    boostMult: 2,          // 광고 보면 파쇄 속도 ×2
+    boostSeconds: 180,     //   ...3분 동안
+    boostCooldownSec: 60,  // 부스트가 끝나고 다시 볼 수 있을 때까지(초)
+  },
+
+  // ---- 인앱 결제 (지금은 자리만. iap.js 참고) ---------------------------------
+  // productId 는 App Store Connect 에 등록할 ID 와 맞추세요
+  iap: {
+    removeAds: { productId: 'quitshredder.removeads', price: '₩5,900', coinMult: 2 },
+    feederPlus: { productId: 'quitshredder.feederplus', price: '₩2,900', max: 3 }, // 하나당 투입기 한 줄 추가(속도 +100%)
+  },
+
   // ---- 저장 ---------------------------------------------------------------
   save: {
     key: 'quitShredder.save.v1',

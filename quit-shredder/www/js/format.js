@@ -42,7 +42,14 @@ var Fmt = (function () {
     return s + '초';
   }
 
-  return { num: num, time: time, commas: commas, UNITS: UNITS };
+  // 0:00 형태 (부스트 남은 시간 등)
+  function clock(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  return { num: num, time: time, clock: clock, commas: commas, UNITS: UNITS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Fmt;

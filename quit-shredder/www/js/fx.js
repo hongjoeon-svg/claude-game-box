@@ -8,7 +8,7 @@
  * 바닥(파쇄통)에 닿은 조각은 오프스크린 캔버스에 '구워서' 쌓아둠 → 개수 제한 없이 가벼움
  * ========================================================================= */
 var FX = (function () {
-  var parts = [], pops = [];
+  var parts = [], pops = [], rings = [], flyers = [];
   var trauma = 0, shakeX = 0, shakeY = 0, shakeT = 0;
   var bin = null;        // {x0,x1,floor,top}
   var pile = null, pileCtx = null, cols = null, k = 1;
@@ -19,7 +19,7 @@ var FX = (function () {
   function rnd(a, b) { return a + R() * (b - a); }
   function pick(a) { return a[(R() * a.length) | 0]; }
 
-  function clear() { parts.length = 0; pops.length = 0; compacting = 0; }
+  function clear() { parts.length = 0; pops.length = 0; rings.length = 0; flyers.length = 0; compacting = 0; }
 
   // ---------------------------------------------------------------- 파쇄통(바닥 더미)
   function setBin(b, scaleK) {
@@ -123,6 +123,24 @@ var FX = (function () {
 
   function shake(amount) { trauma = Math.min(1, trauma + amount); }
 
+  // 큰 물건이 갈렸을 때 퍼지는 충격파 링
+  function ring(x, y, r, color) {
+    rings.push({ x: x, y: y, r: r, color: color || '#fff3bf', life: 0, max: 0.45 });
+    if (rings.length > 8) rings.shift();
+  }
+
+  // 코인이 곡선을 그리며 위 코인 숫자로 날아감
+  function coins(x, y, tx, ty, n) {
+    for (var i = 0; i < n; i++) {
+      flyers.push({
+        x0: x + rnd(-20, 20), y0: y + rnd(-10, 10), tx: tx, ty: ty,
+        cx: x + rnd(-130, 130), cy: y - rnd(60, 200),   // 곡선 중간점
+        life: -i * 0.035, max: rnd(0.55, 0.75), r: rnd(5, 7),
+      });
+    }
+    if (flyers.length > 80) flyers.splice(0, flyers.length - 80);
+  }
+
   // ---------------------------------------------------------------- 업데이트
   function update(dt) {
     if (compacting > 0) compacting -= dt;
@@ -155,6 +173,12 @@ var FX = (function () {
         p.x = Math.max(bin.x0 + 3, Math.min(bin.x1 - 3, p.x)); p.vx *= -0.4;
       }
       if (p.y > 3000 || p.life > 8) parts.splice(i, 1);
+    }
+    for (var ri = rings.length - 1; ri >= 0; ri--) { rings[ri].life += dt; if (rings[ri].life > rings[ri].max) rings.splice(ri, 1); }
+    for (var fi = flyers.length - 1; fi >= 0; fi--) {
+      var f = flyers[fi];
+      f.life += dt;
+      if (f.life > f.max) { flyers.splice(fi, 1); if (onCoinArrive) onCoinArrive(); }
     }
     for (var j = pops.length - 1; j >= 0; j--) {
       var q = pops[j];
@@ -227,6 +251,31 @@ var FX = (function () {
     }
   }
 
+  function drawRings(c) {
+    for (var i = 0; i < rings.length; i++) {
+      var g = rings[i], t = g.life / g.max, e = 1 - Math.pow(1 - t, 3);
+      c.globalAlpha = (1 - t) * 0.8; c.strokeStyle = g.color; c.lineWidth = 6 * (1 - t) + 1;
+      c.beginPath(); c.ellipse(g.x, g.y, g.r * e, g.r * e * 0.45, 0, 0, 6.283); c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  function drawCoins(c) {
+    for (var i = 0; i < flyers.length; i++) {
+      var f = flyers[i];
+      if (f.life < 0) continue;
+      var t = f.life / f.max, e = t * t * (3 - 2 * t), u = 1 - e;
+      var x = u * u * f.x0 + 2 * u * e * f.cx + e * e * f.tx;
+      var y = u * u * f.y0 + 2 * u * e * f.cy + e * e * f.ty;
+      var sq = Math.abs(Math.cos(f.life * 14));   // 빙글빙글 도는 느낌
+      var r = f.r * (1 - t * 0.35);
+      c.fillStyle = '#e8a400'; c.beginPath(); c.ellipse(x, y + 1, r * Math.max(0.2, sq), r, 0, 0, 6.283); c.fill();
+      c.fillStyle = '#ffd43b'; c.beginPath(); c.ellipse(x, y, r * Math.max(0.15, sq) * 0.86, r * 0.86, 0, 0, 6.283); c.fill();
+    }
+  }
+
+  var onCoinArrive = null;
+
   function drawPops(c) {
     for (var i = 0; i < pops.length; i++) {
       var q = pops[i];
@@ -247,7 +296,8 @@ var FX = (function () {
   }
 
   return {
-    setBin: setBin, clear: clear, emit: emit, pop: pop, shake: shake, update: update,
+    setBin: setBin, clear: clear, emit: emit, ring: ring, coins: coins, drawRings: drawRings, drawCoins: drawCoins,
+    set onCoinArrive(fn) { onCoinArrive = fn; }, pop: pop, shake: shake, update: update,
     draw: draw, drawPile: drawPile, drawPops: drawPops,
     get shakeX() { return shakeX; }, get shakeY() { return shakeY; },
     get count() { return parts.length; },

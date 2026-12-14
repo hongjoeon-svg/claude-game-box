@@ -57,6 +57,7 @@ var Game = (function () {
     var hud = document.getElementById('hud').getBoundingClientRect();
     var bar = document.getElementById('bottombar').getBoundingClientRect();
     L.top = (hud.bottom - r.top) / s + 2;
+    hudCoinCache = null;
     L.bottom = (bar.top - r.top) / s - 4;
     var ph = L.bottom - L.top;
     L.ph = ph;
@@ -230,7 +231,9 @@ var Game = (function () {
     var cur = hopper[0];
     var mat = cur ? cur.def.material : null;
     var mcfg = mat ? CONFIG.materials[mat] : null;
-    Sfx.shredTick(!!cur, mat, 1);
+    // 소리: load = 남은 내구도 비율(모터가 버거워함), intensity = 빨리 갈릴수록 알갱이 촘촘
+    var secs = cur ? cur.max / Math.max(1e-9, dps()) : 1;
+    Sfx.shredTick(!!cur, mat, Math.max(0.6, Math.min(1.6, 1.6 - secs * 0.25)), cur ? Math.max(0, cur.hp) / cur.max : 0, Econ.boostActive(S()));
     if (!cur) return;
     bladePhase += dt * (9 - mcfg.hardness * 4);
     damage(cur, dps() * dt);
@@ -284,6 +287,9 @@ var Game = (function () {
       });
     }
     FX.emit(d.material, L.cx, L.mouthY - 4, Items.colors(d), Math.round((6 + d.tier * 4) * particleScale()), 'mouth');
+    // 큰 물건: 충격파 링 + 코인이 위 코인 숫자로 날아감
+    if (d.tier >= 3 || d.boss) FX.ring(L.cx, L.mouthY, d.boss ? 260 : 70 + d.tier * 22, d.boss ? '#ffd43b' : '#fff3bf');
+    if (d.tier >= 2 && particleScale() > 0.5) { var hc = hudCoin(); FX.coins(L.cx, L.mouthY - 20, hc.x, hc.y, d.boss ? 24 : 2 + d.tier * 2); }
     Sfx.finish(d.material, d.tier, Math.min(combo, 14));
     if (d.boss) { Sfx.fanfare(); Haptics.success(); }
     Haptics.impact(d.tier >= 3 ? 'heavy' : 'light');
@@ -453,6 +459,7 @@ var Game = (function () {
     drawBinBack();
     FX.drawPile(ctx);
     FX.draw(ctx);
+    FX.drawRings(ctx);
     drawBinFront();
 
     // 파쇄기
@@ -486,6 +493,7 @@ var Game = (function () {
     if (drag && drag.moved) drawItem(drag.it, true);
 
     FX.drawPops(ctx);
+    FX.drawCoins(ctx);
     ctx.restore();
   }
 
@@ -512,7 +520,7 @@ var Game = (function () {
 
   // ---------------------------------------------------------------- 자동 투입기
   function drawFeeder() {
-    var lvF = Econ.lv(S(), 'feeder');
+    var lvF = Econ.feederLevel(S());
     var x0 = 4, x1 = L.beltX1 + 4, top = L.feederTop, bot = L.beltY - 6;
     if (lvF <= 0) {
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5;
@@ -667,6 +675,24 @@ var Game = (function () {
     ctx.beginPath(); ctx.arc(x + w - 18, y + 16, 4, 0, 6.3); ctx.fill();
     ctx.shadowBlur = 0;
     Items.txt(ctx, '퇴사각 X-' + (Econ.lv(S(), 'blade') + 1), x + w - 44, y + h - 26, 8, 'rgba(255,255,255,.55)', 800);
+    // 광고 부스트 중: 왼쪽 아래 노란 표시
+    if (Econ.boostActive(S())) {
+      var left = Math.max(0, (S().boost.speedUntil - Date.now()) / 1000);
+      var a = 0.75 + Math.sin(time * 8) * 0.25;
+      ctx.globalAlpha = a; ctx.fillStyle = '#ffd43b'; Items.rr(ctx, x + 12, y + h - 34, 74, 16, 8); ctx.fill(); ctx.globalAlpha = 1;
+      Items.txt(ctx, '속도 ×' + CONFIG.ads.boostMult + ' ' + Fmt.clock(left), x + 49, y + h - 26, 8.5, '#3b2a00', 900);
+    }
+  }
+
+  // 위 코인 아이콘 위치 (설계 좌표)
+  var hudCoinCache = null;
+  function hudCoin() {
+    if (hudCoinCache) return hudCoinCache;
+    var c = document.querySelector('#hud .coin'), r = canvas.getBoundingClientRect();
+    if (!c) return { x: L.cx, y: 20 };
+    var b = c.getBoundingClientRect();
+    hudCoinCache = { x: (b.left + b.width / 2 - r.left) / s, y: (b.top + b.height / 2 - r.top) / s };
+    return hudCoinCache;
   }
 
   function drawLid(jx, working) {

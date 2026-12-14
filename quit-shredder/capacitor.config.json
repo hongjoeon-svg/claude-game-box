@@ -1,0 +1,13 @@
+{
+  "appId": "com.example.quitshredder",
+  "appName": "퇴사각 파쇄기",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#1a2230",
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "StatusBar": { "style": "DARK", "overlaysWebView": true }
+  }
+}

@@ -60,21 +60,26 @@ var Econ = (function () {
   function dps(st) {
     var b = U('blade'), L = lv(st, 'blade');
     var m = Math.pow(b.milestoneMult, Math.floor(L / b.milestoneEvery));
-    return b.baseDps * Math.pow(b.dpsGrowth, L) * m * (1 + P('sharpen').per * perk(st, 'sharpen')) * (st.boost && st.boost.speedUntil > Date.now() ? 2 : 1);
+    return b.baseDps * Math.pow(b.dpsGrowth, L) * m * (1 + P('sharpen').per * perk(st, 'sharpen')) * (boostActive(st) ? C.ads.boostMult : 1);
   }
 
   // 코인 배수: 퇴사 보너스(연봉 협상) × 결제(광고 제거 패키지 2배)
   function coinMult(st) {
-    return (1 + P('salary').per * perk(st, 'salary')) * (st.iap && st.iap.removeAds ? 2 : 1);
+    return (1 + P('salary').per * perk(st, 'salary')) * (st.iap && st.iap.removeAds ? C.iap.removeAds.coinMult : 1);
   }
+
+  function boostActive(st) { return !!(st.boost && st.boost.speedUntil > Date.now()); }
 
   function offlineEff(st) { return Math.min(1, C.offline.efficiency + P('nightowl').per * perk(st, 'nightowl')); }
 
   // 자동 투입기: 초당 투입 개수
   function feederRate(st) {
-    var f = U('feeder'), L = lv(st, 'feeder') + ((st.iap && st.iap.feederPlus) || 0);
-    return f.ratePerLevel * L * Math.pow(f.milestoneMult || 1, Math.floor(L / (f.milestoneEvery || 1e9))) * (1 + P('knowhow').per * perk(st, 'knowhow'));
+    var f = U('feeder'), L = feederLevel(st);
+    var lines = 1 + ((st.iap && st.iap.feederPlus) || 0);   // 결제: 투입기 한 줄 추가
+    return f.ratePerLevel * L * Math.pow(f.milestoneMult || 1, Math.floor(L / (f.milestoneEvery || 1e9))) * (1 + P('knowhow').per * perk(st, 'knowhow')) * lines;
   }
+  // 투입기 레벨 (결제로 추가 라인을 샀으면 최소 1레벨로 바로 돌아가게)
+  function feederLevel(st) { return Math.max(lv(st, 'feeder'), st.iap && st.iap.feederPlus ? 1 : 0); }
 
   // 지금 해금된 최고 티어 (입구 크기 레벨 + 1)
   function unlockedTier(st) { return 1 + lv(st, 'mouth'); }
@@ -134,7 +139,7 @@ var Econ = (function () {
     spawnTable: spawnTable, avgItem: avgItem, idleRate: idleRate, offlineCapSec: offlineCapSec, offline: offline,
     mouthWidth: mouthWidth, comboMax: comboMax, comboWindow: comboWindow, comboMult: comboMult,
     perk: perk, perkMax: perkMax, perkCost: perkCost, prestigePoints: prestigePoints, startCoins: startCoins, startMouth: startMouth,
-    offlineEff: offlineEff,
+    offlineEff: offlineEff, boostActive: boostActive, feederLevel: feederLevel,
   };
 })();
 

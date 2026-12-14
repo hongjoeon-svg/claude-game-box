@@ -21,6 +21,10 @@ var UI = (function () {
     door: '<svg viewBox="0 0 24 24"><path d="M4 3h10v18H4z" fill="#fff" opacity=".95"/><circle cx="11.5" cy="12" r="1.1" fill="#c92a2a"/><path d="M15 12h6m-2.5-3 3 3-3 3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     salary: '<svg viewBox="0 0 24 24"><path d="M8 4h8l-2 3h-4z" fill="#c08a55"/><path d="M6.5 9.5C4 12 3 15 3.5 17.5 4 20 7 21 12 21s8-1 8.5-3.5C21 15 20 12 17.5 9.5z" fill="#e8a400"/><path d="M9.5 7h5l3 2.5h-11z" fill="#c08a55"/><text x="12" y="18" font-size="8" font-weight="900" text-anchor="middle" fill="#5c3d00">₩</text></svg>',
     severance: '<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="13" rx="2" fill="#fff"/><path d="M2.5 7.5 12 14l9.5-6.5" fill="none" stroke="#adb5bd" stroke-width="1.5"/><rect x="5" y="15.5" width="14" height="2" rx="1" fill="#ffd43b"/><text x="12" y="12.5" font-size="5" font-weight="900" text-anchor="middle" fill="#c92a2a">퇴직금</text></svg>',
+    ad: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.8v5.4l4.6-2.7z" fill="currentColor"/><path d="M8 21h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24"><path d="M13.5 2L5 13.5h6l-1.5 8.5L19 10h-6z" fill="currentColor" stroke="rgba(0,0,0,.25)" stroke-width="1" stroke-linejoin="round"/></svg>',
+    noads: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5" fill="#74c0fc"/><path d="M10 8.8v5.4l4.6-2.7z" fill="#fff"/><path d="M4 3.5l16 17" stroke="#e03131" stroke-width="2.6" stroke-linecap="round"/><text x="17.5" y="23" font-size="7" font-weight="900" text-anchor="middle" fill="#ffd43b">×2</text></svg>',
+    feederplus: '<svg viewBox="0 0 24 24"><rect x="2" y="16" width="16" height="4" rx="2" fill="#495057"/><circle cx="5" cy="18" r="1.1" fill="#adb5bd"/><circle cx="10" cy="18" r="1.1" fill="#adb5bd"/><circle cx="15" cy="18" r="1.1" fill="#adb5bd"/><rect x="4.5" y="9.5" width="6" height="6" rx="1" fill="#fff" stroke="#adb5bd"/><circle cx="18" cy="7" r="5" fill="#40c057"/><path d="M18 4.5v5M15.5 7h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" fill="#868e96"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="#868e96" stroke-width="2.4"/></svg>',
   };
 
@@ -67,7 +71,7 @@ var UI = (function () {
     el.coins = $('coins'); el.sub = $('subline');
     el.btnShop = $('btnShop'); el.btnSettings = $('btnSettings');
     el.sheet = $('sheet'); el.dim = $('dim'); el.list = $('shopList');
-    el.modal = $('modal'); el.hint = $('hint');
+    el.modal = $('modal');
 
     el.btnShop.querySelector('.i').innerHTML = ICON.wrench;
     el.btnSettings.innerHTML = ICON.gear;
@@ -89,6 +93,8 @@ var UI = (function () {
         renderShop();
       });
     });
+    el.btnBoost = $('btnBoost');
+    el.btnBoost.addEventListener('click', onBoost);
     buildShop();
     buildPerks();
   }
@@ -118,6 +124,39 @@ var UI = (function () {
       }
       el.list.appendChild(card);
       it.card = card;
+    });
+    // ---- 특별 상품 (인앱 결제 자리) ----
+    var t = document.createElement('div'); t.className = 'sec-title'; t.textContent = '특별 상품 · 영구 적용';
+    el.list.appendChild(t);
+    ['removeAds', 'feederPlus'].forEach(function (id) {
+      var p = IAP.PRODUCTS[id];
+      var card = document.createElement('div');
+      card.className = 'card iapcard'; card.dataset.iap = id;
+      card.innerHTML = '<div class="cico">' + ICON[id === 'removeAds' ? 'noads' : 'feederplus'] + '</div>' +
+        '<div class="cmain"><div class="ctitle"><span class="nm"></span> <span class="lv"></span></div><div class="cdesc"></div></div>' +
+        '<button class="buy iap"><span class="pr"></span></button>';
+      card.querySelector('.nm').textContent = p.name;
+      card.querySelector('.cdesc').textContent = p.desc;
+      card.querySelector('.buy').addEventListener('click', function () {
+        tap();
+        IAP.purchase(id, function (ok) {
+          if (!ok) return;
+          Sfx.fanfare(); Haptics.success(); renderShop();
+          Game.toast(id === 'removeAds' ? '광고 제거 + 코인 ×2 적용!' : '자동 투입기 한 줄 추가!');
+          if (id === 'feederPlus') Game.onBuy('feeder', 0);
+        });
+      });
+      el.list.appendChild(card);
+    });
+  }
+
+  function renderIap() {
+    el.list.querySelectorAll('.iapcard').forEach(function (card) {
+      var id = card.dataset.iap, btn = card.querySelector('.buy');
+      var can = IAP.canBuy(id);
+      btn.disabled = !can;
+      btn.querySelector('.pr').textContent = can ? CONFIG.iap[id].price : '보유 중';
+      card.querySelector('.lv').textContent = id === 'feederPlus' ? IAP.owned(id) + '/' + CONFIG.iap.feederPlus.max : '';
     });
   }
 
@@ -149,6 +188,7 @@ var UI = (function () {
       btn.querySelector('.pr').innerHTML = ICON.coin + Fmt.num(p.cost);
       btn.querySelector('.cnt').textContent = p.n > 1 ? '+' + p.n + '레벨' : '';
     });
+    renderIap();
   }
 
   function buy(id) {
@@ -338,8 +378,9 @@ var UI = (function () {
     modal({
       title: '설정',
       html: toggleRow('효과음', 'sound') + toggleRow('진동', 'vibe') +
+        '<div class="setlinks"><button class="link" id="btnRestore">구매 복원</button></div>' +
         '<button class="danger-link" id="btnReset">진행 초기화</button>' +
-        '<p class="ver">퇴사각 파쇄기 · 개발 중 2단계</p>',
+        '<p class="ver">퇴사각 파쇄기 v1.0</p>',
       buttons: [{ text: '닫기' }],
       onOpen: function (box) {
         box.querySelectorAll('.tg').forEach(function (t) {
@@ -349,6 +390,10 @@ var UI = (function () {
             t.classList.toggle('on', v); t.setAttribute('aria-pressed', v);
             applySettings(); State.save(); tap();
           });
+        });
+        box.querySelector('#btnRestore').addEventListener('click', function () {
+          tap();
+          IAP.restore(function () { Game.toast('구매 내역을 복원했어요'); renderShop(); });
         });
         box.querySelector('#btnReset').addEventListener('click', function () {
           tap();
@@ -383,8 +428,59 @@ var UI = (function () {
     modal({
       title: '다녀오셨어요?',
       html: msg,
-      buttons: [{ text: '받기', cls: 'primary', onClick: function () { onClaim(1); } }],
+      buttons: [
+        { text: '받기', onClick: function () { onClaim(1); } },
+        { text: ICON.ad + (State.data.iap.removeAds ? ' ×' : ' 광고 보고 ×') + CONFIG.ads.offlineMult, cls: 'ad', onClick: function () {
+          Ads.showRewardedAd('offline', function (ok) { if (ok) Sfx.reward(); onClaim(ok ? CONFIG.ads.offlineMult : 1); });
+        } },
+      ],
     });
+  }
+
+  // ---------------------------------------------------------------- 광고 부스트 (3분간 파쇄 속도 ×2)
+  function boostState() {
+    var b = State.data.boost, now = Date.now();
+    if (b.speedUntil > now) return { mode: 'on', left: (b.speedUntil - now) / 1000 };
+    if (b.readyAt > now) return { mode: 'cool', left: (b.readyAt - now) / 1000 };
+    return { mode: 'ready' };
+  }
+
+  function onBoost() {
+    tap();
+    if (boostState().mode !== 'ready' || Ads.busy) return;
+    var c = CONFIG.ads, free = State.data.iap.removeAds;
+    modal({
+      title: '파쇄 속도 ×' + c.boostMult,
+      html: '<div class="big" style="color:#ffd43b">' + ICON.bolt + ' ' + Fmt.time(c.boostSeconds) + '</div>' +
+        '<p>' + (free ? '광고 제거 패키지 덕분에 바로 켤 수 있어요' : '짧은 광고를 보면 ' + Fmt.time(c.boostSeconds) + ' 동안<br>칼날이 두 배로 빨라져요') + '</p>',
+      buttons: [
+        { text: '다음에' },
+        { text: ICON.ad + (free ? ' 켜기' : ' 광고 보기'), cls: 'ad', onClick: function () {
+          Ads.showRewardedAd('boost', function (ok) {
+            if (!ok) return;
+            var b = State.data.boost, now = Date.now();
+            b.speedUntil = now + c.boostSeconds * 1000;
+            b.readyAt = b.speedUntil + c.boostCooldownSec * 1000;
+            State.save();
+            Sfx.boost(); Haptics.success();
+            Game.toast('⚡ ' + Fmt.time(c.boostSeconds) + ' 동안 파쇄 속도 ×' + c.boostMult);
+          });
+        } },
+      ],
+    });
+  }
+
+  function renderBoost() {
+    var st = State.data, b = el.btnBoost;
+    var show = (st.tutorial.step >= 4) || st.meta.quits > 0 || Econ.boostActive(st);
+    b.hidden = !show;
+    if (!show) return;
+    var bs = boostState(), txt;
+    var mx = '×' + CONFIG.ads.boostMult;
+    if (bs.mode === 'on') txt = '<i>' + ICON.bolt + '</i>' + mx + '<small>' + Fmt.clock(bs.left) + '</small>';
+    else if (bs.mode === 'cool') txt = '<i>' + ICON.bolt + '</i>' + Fmt.clock(bs.left) + '<small>충전 중</small>';
+    else txt = '<i>' + ICON.bolt + '</i>속도' + mx + '<small>' + (st.iap.removeAds ? '무료' : ICON.ad + '광고') + '</small>';
+    if (txt !== shown.boost) { shown.boost = txt; b.innerHTML = txt; b.className = 'boost ' + bs.mode; }
   }
 
   function applySettings() {
@@ -418,11 +514,12 @@ var UI = (function () {
       var anyPerk = PERKS.some(function (it) { return m.points >= Econ.perkCost(it.id, Econ.perk(st, it.id)); });
       el.btnQuit.querySelector('.dot').style.display = anyPerk ? 'block' : '';
     }
-    if (el.hint && st.shredded >= 3 && !el.hint.hidden) el.hint.hidden = true;
+    if ((refreshT > 0.18)) renderBoost();
   }
 
   return {
     init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline, showTierUnlock: showTierUnlock, showEnding: showEnding, openSheet: openSheet,
     applySettings: applySettings, ICON: ICON,
+    get sheet() { return sheetOpen; },
   };
 })();

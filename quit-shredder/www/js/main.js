@@ -13,6 +13,7 @@
     Game.update(dt);
     Game.render();
     UI.update(dt);
+    Tutorial.update(dt);
     saveT += dt;
     if (saveT >= CONFIG.save.autoSaveSec) { saveT = 0; State.save(); }
     requestAnimationFrame(frame);
@@ -55,13 +56,20 @@
         if (s.isActive) { if (hiddenAt) onShow(); } else if (!hiddenAt) onHide();
       });
     }
+    // 상태바: 어두운 배경 위 흰 글자 (npm i @capacitor/status-bar 하면 사용됨)
+    if (C && C.Plugins && C.Plugins.StatusBar && C.Plugins.StatusBar.setStyle) {
+      C.Plugins.StatusBar.setStyle({ style: 'DARK' }).catch(function () {});
+    }
   }
 
   function boot() {
     State.load();
     Game.init();
     UI.init();
+    Tutorial.init();
     UI.applySettings();
+    // 날아간 코인이 위 숫자에 닿으면 '틱'
+    FX.onCoinArrive = function () { Sfx.tick(); };
     Game.on('finish', function (it) {
       var st = State.data;
       if (it.def.boss && st.bossKills === 1) {

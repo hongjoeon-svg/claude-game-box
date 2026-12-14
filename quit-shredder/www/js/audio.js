@@ -12,7 +12,8 @@ var Sfx = (function () {
   var ctx = null, master = null, grindBus = null, noiseBuf = null, crushCurve = null;
   var enabled = true;
   var motor = null, bed = null;
-  var grind = { on: false, mat: null, next: 0, level: 0 };
+  var grind = { on: false, mat: null, next: 0, level: 0, loadT: 0 };
+  var HARD = { paper: 0.1, digital: 0.25, plastic: 0.45, metal: 0.8, concrete: 1 };
   var R = Math.random;
 
   function ensure() {
@@ -190,7 +191,10 @@ var Sfx = (function () {
   };
 
   // 매 프레임 호출: 파쇄 중이면 재질 레시피로 알갱이를 미리 예약
-  function shredTick(active, mat, intensity) {
+  //  load: 남은 내구도 비율 1→0. 단단한 물건이 막 들어오면 모터가 '우웅' 하고 처졌다가
+  //        다 갈려갈수록 회전이 다시 올라감
+  //  boosted: 광고 부스트 중이면 모터가 더 높고 날카롭게
+  function shredTick(active, mat, intensity, load, boosted) {
     if (!ctx) return;
     var now = ctx.currentTime;
     var rec = RECIPES[mat] || RECIPES.paper;
@@ -211,17 +215,25 @@ var Sfx = (function () {
         grind.next = now + 0.04;
       }
       grind.on = true; grind.mat = mat;
-      motor.o1.frequency.setTargetAtTime(rec.motor, now, 0.08);
-      motor.o2.frequency.setTargetAtTime(rec.motor * 1.018, now, 0.08);
-      motor.wh.frequency.setTargetAtTime(rec.motor * 8.1, now, 0.1);
       motor.g.gain.setTargetAtTime(0.11, now, 0.04);
+      grind.loadT = 0;
       var b = rec.bed;
       bed.f.type = b.type; bed.f.frequency.setTargetAtTime(b.freq, now, 0.03); bed.f.Q.value = b.q;
       bed.lfo.frequency.setTargetAtTime(b.lfo, now, 0.03);
       bed.lg.gain.setTargetAtTime(b.depth, now, 0.03);
       bed.g.gain.setTargetAtTime(b.gain, now, 0.03);
     }
-    var rate = rec.rate * (0.7 + 0.6 * (intensity || 1));
+    // 모터 회전수: 부하에 따라 계속 따라감 (60ms마다 갱신)
+    if (now >= grind.loadT) {
+      grind.loadT = now + 0.06;
+      var bog = 1 - 0.24 * (HARD[mat] || 0.3) * Math.pow(Math.max(0, Math.min(1, load == null ? 0.5 : load)), 0.6);
+      var f = rec.motor * bog * (boosted ? 1.16 : 1);
+      motor.o1.frequency.setTargetAtTime(f, now, 0.09);
+      motor.o2.frequency.setTargetAtTime(f * 1.018, now, 0.09);
+      motor.wh.frequency.setTargetAtTime(f * (boosted ? 9.4 : 8.1), now, 0.1);
+      motor.lp.frequency.setTargetAtTime(boosted ? 720 : 480, now, 0.1);
+    }
+    var rate = rec.rate * (0.7 + 0.6 * (intensity || 1)) * (boosted ? 1.25 : 1);
     if (grind.next < now) grind.next = now;
     var horizon = now + 0.08;
     var guard = 0;
@@ -309,6 +321,39 @@ var Sfx = (function () {
     });
   }
 
+  // 광고 부스트 시작: 위로 치솟는 윙- 소리
+  function boost() {
+    if (!ready()) return;
+    var t = ctx.currentTime;
+    tone(t, { type: 'sawtooth', freq: 120, freqEnd: 900, dur: 0.55, gain: 0.08, filter: 'lowpass', ffreq: 1800 });
+    noise(t, { dur: 0.5, freq: 600, freqEnd: 5000, q: 1.2, gain: 0.12 });
+    [784, 1046, 1568].forEach(function (f, i) { tone(t + 0.42 + i * 0.06, { type: 'triangle', freq: f, dur: 0.25, gain: 0.08 }); });
+  }
+
+  // 광고 보상 지급: 코인 쏟아지는 소리
+  function reward() {
+    if (!ready()) return;
+    var t = ctx.currentTime;
+    for (var i = 0; i < 9; i++) coin(i % 7, t + i * 0.05 + R() * 0.02, 2);
+  }
+
+  // 날아간 코인이 위 숫자에 닿을 때 (아주 작게, 너무 자주 울리지 않게)
+  var lastTick = 0;
+  function tick() {
+    if (!ready()) return;
+    var t = ctx.currentTime;
+    if (t - lastTick < 0.045) return;
+    lastTick = t;
+    tone(t, { type: 'triangle', freq: 2093 + R() * 400, dur: 0.04, gain: 0.03 });
+  }
+
+  // 튜토리얼 말풍선 등장
+  function pop() {
+    if (!ready()) return;
+    var t = ctx.currentTime;
+    tone(t, { type: 'sine', freq: 520, freqEnd: 1040, dur: 0.09, gain: 0.08 });
+  }
+
   function compact() {
     if (!ready()) return;
     var t = ctx.currentTime;
@@ -320,6 +365,7 @@ var Sfx = (function () {
     unlock: unlock, setEnabled: setEnabled, shredTick: shredTick,
     insert: insert, land: land, push: push, finish: finish, coin: coin,
     click: click, buy: buy, error: error, fanfare: fanfare, compact: compact,
+    boost: boost, reward: reward, tick: tick, pop: pop,
     get ctx() { return ctx; },
   };
 })();

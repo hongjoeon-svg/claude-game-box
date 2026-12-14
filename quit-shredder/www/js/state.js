@@ -13,6 +13,9 @@ var State = (function () {
       seenTiers: 1,       // 해금 안내를 본 최고 티어
       up: { blade: 0, mouth: 0, feeder: 0, combo: 0, overtime: 0 },   // 업그레이드 레벨
       settings: { sound: true, vibe: true },
+      iap: { removeAds: false, feederPlus: 0 },          // 결제 (퇴사해도 유지)
+      tutorial: { step: 0 },                              // 튜토리얼 진행 단계
+      boost: { speedUntil: 0, readyAt: 0 },               // 광고 부스트
       lastSeen: Date.now(),
       // ---- 아래는 퇴사해도 유지 ----
       meta: { quits: 0, points: 0, totalPoints: 0, best: 0, perks: { salary: 0, sharpen: 0, knowhow: 0, severance: 0, headhunt: 0, nightowl: 0 } },
@@ -20,7 +23,7 @@ var State = (function () {
   }
 
   // 퇴사해도 남는 것: meta(자유 포인트·영구 업그레이드), 설정, 결제, 튜토리얼
-  var KEEP = ['meta', 'settings', 'iap', 'tutorial'];
+  var KEEP = ['meta', 'settings', 'iap', 'tutorial', 'boost'];
 
   // 저장본에 없는 새 항목은 기본값으로 채움 (버전이 올라가도 안 깨지게)
   function merge(base, saved) {
@@ -81,9 +84,10 @@ var State = (function () {
     },
 
     reset: function () {
-      var keep = api.data.settings;
+      var keep = api.data.settings, iap = api.data.iap;   // 결제 내역은 초기화해도 유지
       api.data = fresh();
       api.data.settings = keep;
+      api.data.iap = iap;
       api.save();
     },
   };
