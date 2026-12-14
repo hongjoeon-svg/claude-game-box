@@ -25,13 +25,22 @@ var UI = (function () {
   var SHOP = [
     { id: 'blade', icon: 'blade',
       effect: function (st, n) { return '초당 파쇄량 <b>' + Fmt.num(Econ.dps(st)) + '</b> → <b>' + Fmt.num(Econ.dps(withLv(st, 'blade', n))) + '</b>'; } },
-    { id: 'mouth', icon: 'mouth', locked: '4단계에서 열려요', name: '입구 크기', desc: '더 큰 물건을 넣을 수 있어요' },
+    { id: 'mouth', icon: 'mouth',
+      single: true,
+      effect: function (st) {
+        var t = Econ.unlockedTier(st) + 1, tier = CONFIG.tiers[t - 1];
+        return '다음: <b>' + t + '티어 ' + tier.name + '</b> 해금<br>' + CONFIG.items.filter(function (d) { return d.tier === t; }).map(function (d) { return d.name; }).join(' · ');
+      } },
     { id: 'feeder', icon: 'feeder',
       effect: function (st, n) {
         var a = Econ.feederRate(st), b = Econ.feederRate(withLv(st, 'feeder', n));
         return '초당 <b>' + rate(a) + '개</b> → <b>' + rate(b) + '개</b> 자동 투입';
       } },
-    { id: 'combo', icon: 'combo', locked: '4단계에서 열려요', name: '콤보', desc: '연속으로 넣으면 보상 배수 증가' },
+    { id: 'combo', icon: 'combo',
+      effect: function (st, n) {
+        var nx = withLv(st, 'combo', n);
+        return '최대 <b>' + Econ.comboMax(st) + '콤보 ×' + Econ.comboMult(st, 999).toFixed(2) + '</b> → <b>' + Econ.comboMax(nx) + '콤보 ×' + Econ.comboMult(nx, 999).toFixed(2) + '</b>';
+      } },
     { id: 'overtime', icon: 'overtime',
       effect: function (st, n) {
         return '방치 수익 최대 <b>' + Fmt.time(Econ.offlineCapSec(st)) + '</b> → <b>' + Fmt.time(Econ.offlineCapSec(withLv(st, 'overtime', n))) + '</b>';
@@ -107,6 +116,7 @@ var UI = (function () {
   function plan(id) {
     var st = State.data, L = Econ.lv(st, id), max = Econ.maxLevel(id);
     if (L >= max) return { n: 0, cost: Infinity, maxed: true };
+    if (id === 'mouth') { var c1 = Econ.cost(id, L); return { n: 1, cost: c1, ok: st.coins >= c1 }; }
     if (buyMode === 'max') {
       var a = Econ.affordable(id, L, st.coins);
       if (a.n === 0) return { n: 1, cost: Econ.cost(id, L), ok: false };
@@ -124,7 +134,7 @@ var UI = (function () {
       var card = it.card, p = plan(it.id), L = Econ.lv(st, it.id);
       card.querySelector('.lv').textContent = 'Lv.' + L;
       var u = CONFIG.upgrades[it.id];
-      card.querySelector('.cdesc').innerHTML = p.maxed ? u.desc + ' · <b>최대 레벨</b>' : it.effect(st, p.n);
+      card.querySelector('.cdesc').innerHTML = p.maxed ? (it.id === 'mouth' ? '본사 빌딩까지 <b>전부 해금!</b>' : u.desc + ' · <b>최대 레벨</b>') : it.effect(st, p.n);
       var btn = card.querySelector('.buy');
       if (p.maxed) { btn.disabled = true; btn.querySelector('.pr').textContent = 'MAX'; btn.querySelector('.cnt').textContent = ''; return; }
       btn.disabled = !p.ok;
@@ -232,6 +242,16 @@ var UI = (function () {
     });
   }
 
+  // 새 티어 해금 안내
+  function showTierUnlock(tier) {
+    var t = CONFIG.tiers[tier - 1];
+    var items = CONFIG.items.filter(function (d) { return d.tier === tier; });
+    var html = '<p class="tier-name">' + tier + '티어 · ' + t.name + '</p><ul class="newitems">' +
+      items.map(function (d) { return '<li><b>' + d.name + '</b><span>"' + d.flavor + '"</span></li>'; }).join('') + '</ul>' +
+      (items.some(function (d) { return d.boss; }) ? '<p class="small">곧 결재 대기함에 도착합니다…<br>도착하면 직접 넣고 <b>파쇄기를 연타</b>하세요!</p>' : '<p class="small">더 단단한 만큼 보상도 커요</p>');
+    modal({ title: tier >= 5 ? '최종 보스 등장' : '새 업무 해금!', html: html, buttons: [{ text: '갈아버리자', cls: 'primary' }] });
+  }
+
   // 자리 비운 동안 번 코인 팝업
   function showOffline(res, onClaim) {
     var msg = '<p>자리 비운 <b>' + Fmt.time(res.sec) + '</b> 동안<br>자동 투입기가 열심히 갈았어요</p>' +
@@ -273,7 +293,7 @@ var UI = (function () {
   }
 
   return {
-    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline,
+    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline, showTierUnlock: showTierUnlock,
     applySettings: applySettings, ICON: ICON,
   };
 })();

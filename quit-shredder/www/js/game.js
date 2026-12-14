@@ -9,6 +9,8 @@ var Game = (function () {
   var shelf = [], hopper = [], flying = [], belt = [];
   var feedAcc = 0, beltPhase = 0, gearRot = 0;
   var earnEma = 0, finishEma = 0;
+  var combo = 0, comboT = 99, comboShow = 0, comboBest = 0;
+  var bossCd = 3, bossWarn = 0;
   var spawnT = 0.4, time = 0, bladePhase = 0, jolt = 0;
   var drag = null;
   var bg = null;
@@ -22,7 +24,8 @@ var Game = (function () {
   function S() { return State.data; }
   function dps() { return Econ.dps(S()); }
   function coinMult() { return Econ.coinMult(S()); }
-  function mouthW() { return 132; }
+  function mouthW() { return Econ.mouthWidth(S()); }
+  function bossDef() { return CONFIG.items.filter(function (d) { return d.boss; })[0]; }
 
   function pickDef() {
     var rows = Econ.spawnTable(S()), r = R();
@@ -83,8 +86,8 @@ var Game = (function () {
     return Math.min(1, (w - 8) / def.w, maxH / def.h);
   }
 
-  function spawn() {
-    var def = pickDef();
+  function spawn(forceDef) {
+    var def = forceDef || pickDef();
     var it = {
       def: def, x: 0, y: L.top - def.h, vy: 0, rot: (R() - 0.5) * 0.5, sc: 1,
       st: 'fall', hp: def.hp, max: def.hp, wob: 0, landed: false, emitAcc: 0, src: 'manual',
@@ -93,6 +96,31 @@ var Game = (function () {
     var n = shelf.length;
     it.x = slotX(n - 1, n);
     it.sc = shelfScale(def, n);
+    return it;
+  }
+
+  // ================================================================ 본사 빌딩
+  function bossPresent() {
+    var all = shelf.concat(hopper, flying);
+    for (var i = 0; i < all.length; i++) if (all[i].def.boss) return true;
+    return false;
+  }
+  function bossUpdate(dt) {
+    var b = bossDef();
+    if (!b || Econ.unlockedTier(S()) < b.tier || bossPresent()) return;
+    bossCd -= dt;
+    if (bossCd > 0) return;
+    // 선반이 꽉 차 있으면 하나 치우고 자리 만들기
+    if (shelf.length >= CONFIG.spawn.shelfMax) {
+      var gone = shelf.shift();
+      FX.emit('paper', gone.x, gone.y, Items.colors(gone.def), 10, 'mouth');
+    }
+    var it = spawn(b);
+    it.vy = 200;
+    it.boss = true;
+    FX.pop('본사 빌딩 도착!', L.cx, L.shelfY - 120, { size: 22, color: '#ff8787', max: 2 });
+    Sfx.fanfare();
+    emit('bossArrive', it);
   }
 
   // ================================================================ 투입
@@ -111,7 +139,7 @@ var Game = (function () {
     if (feedAcc >= bundle && belt.length < 3) {
       feedAcc -= bundle;
       var def = pickDef();
-      belt.push({ def: def, x: L.beltX0 - 30, y: 0, sc: 0.5, rot: 0, st: 'belt', hp: def.hp * bundle, max: def.hp * bundle, bundle: bundle, emitAcc: 0, src: 'auto', wob: 0 });
+      belt.push({ def: def, x: L.beltX0 - 30, y: 0, sc: Math.min(0.5, 40 / def.w, 44 / def.h), rot: 0, st: 'belt', hp: def.hp * bundle, max: def.hp * bundle, bundle: bundle, emitAcc: 0, src: 'auto', wob: 0 });
     }
     // 벨트 위 이동 (앞 물건에 막히면 멈춤)
     for (var i = 0; i < belt.length; i++) {
@@ -154,8 +182,28 @@ var Game = (function () {
     hopper.push(it);
     Sfx.insert(it.def.tier);
     Haptics.impact('light');
+    if (it.src === 'manual') bumpCombo();
     emit('insert', it);
   }
+
+  // ================================================================ 콤보
+  function bumpCombo() {
+    if (comboT <= Econ.comboWindow(S())) combo++; else combo = 1;
+    comboT = 0; comboShow = 1;
+    if (combo > comboBest) comboBest = combo;
+    if (combo >= 2 && combo % 5 === 0) {
+      FX.pop(combo + ' 콤보!', 330, L.mouthY - 92, { size: 16, color: '#ffd43b' });
+    }
+  }
+  function comboUpdate(dt) {
+    comboT += dt;
+    if (combo > 0 && comboT > Econ.comboWindow(S())) {
+      if (combo >= 5) FX.pop('콤보 끊김', 330, L.mouthY - 70, { size: 12, color: '#adb5bd' });
+      combo = 0;
+    }
+    comboShow = Math.max(0, comboShow - dt * 4);
+  }
+  function comboMult() { return combo > 0 ? Econ.comboMult(S(), combo) : 1; }
 
   // 대기열에서 i번째 물건의 중심 위치
   function hopperPos(i) {
@@ -169,7 +217,7 @@ var Game = (function () {
         if (j === i) return { x: L.cx, y: top + h / 2 };
         y = top;
       } else {
-        var hh = h * 0.82;
+        var hh = h * 0.62;
         if (j === i) return { x: L.cx + (j % 2 ? 6 : -6), y: y - hh / 2 };
         y -= hh;
       }
@@ -187,7 +235,8 @@ var Game = (function () {
     bladePhase += dt * (9 - mcfg.hardness * 4);
     damage(cur, dps() * dt);
     Haptics.grind(dt, mcfg.hardness);
-    if (mcfg.hardness > 0.3) FX.shake(mcfg.hardness * dt * 0.9);
+    if (mcfg.hardness > 0.3) FX.shake(mcfg.hardness * dt * (cur.def.boss ? 2.2 : 0.9));
+    if (cur.def.boss && R() < dt * 14) FX.emit('metal', L.cx + (R() - 0.5) * mouthW(), L.mouthY - 4, ['#fff3bf'], 3, 'mouth');
   }
 
   function damage(cur, amt) {
@@ -216,17 +265,27 @@ var Game = (function () {
   function finish(it) {
     hopper.shift();
     var d = it.def;
-    var reward = d.value * (it.bundle || 1) * coinMult();
+    var cm = comboMult();
+    var reward = d.value * (it.bundle || 1) * coinMult() * cm;
     earnEma += reward;
     finishEma += 1;
     var st = S();
     st.coins += reward; st.totalEarned += reward; st.shredded++;
     var big = d.tier >= 3;
-    FX.pop('+' + Fmt.num(reward), L.cx + (R() - 0.5) * 50, L.mouthY - 36, {
-      size: 18 + d.tier * 5, big: big, color: d.tier >= 3 ? '#ffd43b' : '#fff3bf', max: 1 + d.tier * 0.15,
-    });
+    if (d.boss) {
+      FX.pop('+' + Fmt.num(reward), L.cx, L.mouthY - 90, { size: 48, big: true, color: '#ffd43b', max: 3, vy: -40 });
+      FX.pop('본사 빌딩 파쇄 완료', L.cx, L.mouthY - 140, { size: 20, color: '#ff8787', max: 3, vy: -30 });
+      FX.shake(1);
+      bossCd = CONFIG.boss.respawnSec;
+      st.bossKills = (st.bossKills || 0) + 1;
+    } else {
+      FX.pop('+' + Fmt.num(reward), L.cx + (R() - 0.5) * 50, L.mouthY - 36, {
+        size: 18 + d.tier * 5, big: big, color: d.tier >= 3 ? '#ffd43b' : '#fff3bf', max: 1 + d.tier * 0.15,
+      });
+    }
     FX.emit(d.material, L.cx, L.mouthY - 4, Items.colors(d), Math.round((6 + d.tier * 4) * particleScale()), 'mouth');
-    Sfx.finish(d.material, d.tier, 0);
+    Sfx.finish(d.material, d.tier, Math.min(combo, 14));
+    if (d.boss) { Sfx.fanfare(); Haptics.success(); }
     Haptics.impact(d.tier >= 3 ? 'heavy' : 'light');
     if (d.tier >= 3) FX.shake(0.25 + d.tier * 0.1);
     emit('finish', it, reward);
@@ -239,6 +298,7 @@ var Game = (function () {
     Sfx.push();
     Haptics.impact('medium');
     FX.shake(0.12);
+    if (combo > 0) comboT = Math.min(comboT, 0.0); // 밀어넣기도 콤보 유지
     damage(cur, dps() * CONFIG.push.seconds + 0.0001);
   }
 
@@ -294,6 +354,8 @@ var Game = (function () {
       if (fl.t >= 1) landInHopper(fl);
     }
 
+    bossUpdate(dt);
+    comboUpdate(dt);
     feederUpdate(dt);
     shredUpdate(dt);
     FX.update(dt);
@@ -409,7 +471,7 @@ var Game = (function () {
       var shakeIt = h === 0 ? (R() - 0.5) * (1.5 + hard * 3) : 0;
       ctx.save();
       ctx.translate(it.x + shakeIt + jx, it.y + jy);
-      if (h > 0) ctx.scale(0.82, 0.82);
+      if (h > 0) ctx.scale(0.62, 0.62);
       Items.drawSprite(ctx, it.def, k, 0, 0, it.sc);
       if (it.bundle > 1) drawBadge(it.bundle, it.def.w * it.sc / 2 - 4, -it.def.h * it.sc / 2 + 4);
       ctx.restore();
@@ -417,6 +479,7 @@ var Game = (function () {
     ctx.restore();
     drawLid(jx, working);
     drawLcd(jx);
+    drawCombo();
 
     // 날아가는 물건, 끌고 있는 물건
     for (var f = 0; f < flying.length; f++) drawItem(flying[f]);
@@ -629,6 +692,24 @@ var Game = (function () {
     Items.rr(ctx, sx - 3, L.mouthY - 5, mw + 6, 11, 5); ctx.stroke();
   }
 
+  function drawCombo() {
+    if (combo <= 0) return;
+    var x = 334, y = L.mouthY - 58, r = 25;
+    var win = Econ.comboWindow(S());
+    var left = Math.max(0, 1 - comboT / win);
+    var sc = 1 + comboShow * 0.25;
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(14,17,24,.75)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, 6.3); ctx.stroke();
+    var hot = combo >= Econ.comboMax(S());
+    ctx.strokeStyle = hot ? '#ff6b6b' : '#ffd43b'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, r - 2, -Math.PI / 2, -Math.PI / 2 + left * 6.283); ctx.stroke();
+    Items.txt(ctx, String(combo), 0, -5, combo >= 100 ? 14 : 17, hot ? '#ff8787' : '#fff', 900);
+    Items.txt(ctx, '×' + comboMult().toFixed(2), 0, 11, 8.5, '#ffd43b', 900);
+    ctx.restore();
+    Items.txt(ctx, hot ? '최대 콤보!' : '콤보', x, y + r + 8, 9, hot ? '#ff8787' : 'rgba(255,255,255,.7)', 900);
+  }
+
   function drawLcd(jx) {
     var w = 176, h = 38, x = L.cx - w / 2 + jx, y = L.mouthY + 20;
     ctx.fillStyle = '#0d1f17'; Items.rr(ctx, x, y, w, h, 6); ctx.fill();
@@ -637,7 +718,8 @@ var Game = (function () {
     ctx.save(); ctx.beginPath(); ctx.rect(x + 4, y + 2, w - 8, h - 4); ctx.clip();
     if (cur) {
       Items.txt(ctx, cur.def.name, L.cx + jx, y + 12, 11.5, '#8cff9a', 900);
-      Items.txt(ctx, '"' + cur.def.flavor + '"', L.cx + jx, y + 26, 9, '#5fd17a', 700);
+      var sub = cur.def.boss ? '남은 내구도 ' + Math.ceil(Math.max(0, cur.hp) / cur.max * 100) + '% · 파쇄기를 연타!' : '"' + cur.def.flavor + '"';
+      Items.txt(ctx, sub, L.cx + jx, y + 26, 9, cur.def.boss ? '#ff8787' : '#5fd17a', 700);
       var p = 1 - Math.max(0, cur.hp) / cur.max;
       ctx.fillStyle = 'rgba(140,255,154,.18)'; ctx.fillRect(x + 8, y + h - 5, w - 16, 2.5);
       ctx.fillStyle = '#8cff9a'; ctx.fillRect(x + 8, y + h - 5, (w - 16) * p, 2.5);
@@ -672,6 +754,13 @@ var Game = (function () {
         Sfx.fanfare(); FX.shake(0.3);
       }
     }
+    if (id === 'mouth') {
+      FX.pop('입구 확장!', L.cx, L.mouthY - 40, { size: 18, color: '#ffc078' });
+      FX.shake(0.35); Sfx.fanfare(); Haptics.success();
+      emit('tierUnlock', Econ.unlockedTier(S()));
+      var b = bossDef();
+      if (b && Econ.unlockedTier(S()) >= b.tier) bossCd = 4;
+    }
     if (id === 'feeder') {
       FX.pop(Econ.lv(S(), 'feeder') === n ? '자동 투입기 가동!' : '투입 속도 UP!', 40, L.feederTop - 10, { size: 14, color: '#a5d8ff' });
     }
@@ -681,6 +770,7 @@ var Game = (function () {
   return {
     init: init, update: update, render: render, resize: resize, on: on, toast: toast, onBuy: onBuy,
     incomeRate: incomeRate,
+    get combo() { return combo; },
     get layout() { return L; },
     debug: { shelf: shelf, hopper: hopper },
   };

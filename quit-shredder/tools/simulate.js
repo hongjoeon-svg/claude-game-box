@@ -46,7 +46,18 @@ function income(st) {
 
 var SKIP = { overtime: 1 }; // 온라인 수익에 영향 없는 업그레이드는 따로 처리
 
+var BOSS = CONFIG.items.filter(function (d) { return d.boss; })[0];
+function bossTierCost(st) {
+  // 다음 입구 레벨이 보스 티어를 여는 거면 '목표 구매'
+  if (!BOSS || !CONFIG.upgrades.mouth) return null;
+  var L = Econ.lv(st, 'mouth');
+  if (L >= Econ.maxLevel('mouth') || 1 + L + 1 !== BOSS.tier) return null;
+  return Econ.cost('mouth', L);
+}
+
 function bestBuy(st, inc) {
+  var goal = bossTierCost(st);
+  if (goal != null && goal <= inc * 600) return { id: 'mouth', cost: goal, score: 0 }; // 10분 안에 모이면 저축
   var best = null;
   Object.keys(CONFIG.upgrades).forEach(function (id) {
     if (SKIP[id]) return;
@@ -70,6 +81,7 @@ function run() {
   var events = [];
   var lastTier = Econ.unlockedTier(st);
   var t = 0, nextRow = 0;
+  var bossHp = 0, bossCd = 0, bossCount = 0;
   var steps = Math.round(MINUTES * 60 / DT);
   for (var i = 0; i <= steps; i++) {
     t = i * DT;
@@ -79,6 +91,20 @@ function run() {
       nextRow += EVERY * 60;
     }
     st.coins += inc * DT; st.totalEarned += inc * DT;
+    // 본사 빌딩: 선반에 오면 손으로 넣어서 갈기 (그동안 칼날은 빌딩에 묶임 → 간단히 수익 절반 손해로 근사)
+    if (BOSS && Econ.unlockedTier(st) >= BOSS.tier && !IDLE) {
+      if (bossHp <= 0) { bossCd -= DT; if (bossCd <= 0) bossHp = BOSS.hp; }
+      else {
+        bossHp -= Econ.dps(st) * 0.5 * DT;
+        st.coins -= inc * 0.5 * DT; st.totalEarned -= inc * 0.5 * DT;
+        if (bossHp <= 0) {
+          var rew = BOSS.value * Econ.coinMult(st) * (Econ.comboMult ? Econ.comboMult(st, Infinity) : 1);
+          st.coins += rew; st.totalEarned += rew; bossCount++;
+          events.push({ t: t, msg: '본사 빌딩 파쇄 #' + bossCount + ' (+' + Fmt.num(rew) + ')' + (Econ.prestigePoints ? ' → 지금 퇴사하면 자유 포인트 ' + Econ.prestigePoints(st) : '') });
+          bossCd = CONFIG.boss.respawnSec;
+        }
+      }
+    }
     // 살 수 있는 만큼 산다
     for (var guard = 0; guard < 50; guard++) {
       var b = bestBuy(st, income(st));
@@ -95,6 +121,8 @@ function run() {
   }
   return { rows: rows, events: events };
 }
+
+if (require.main !== module) { module.exports = { run: run, income: income, CONFIG: CONFIG, Econ: Econ }; return; }
 
 function mmss(sec) { var m = Math.floor(sec / 60), s = Math.round(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
 

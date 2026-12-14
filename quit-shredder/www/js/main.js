@@ -62,6 +62,11 @@
     Game.init();
     UI.init();
     UI.applySettings();
+    Game.on('tierUnlock', function (tier) {
+      State.data.seenTiers = Math.max(State.data.seenTiers || 1, tier);
+      UI.closeSheet();
+      setTimeout(function () { UI.showTierUnlock(tier); }, 350);
+    });
     hookLifecycle();
     if (State.loadedFromSave) checkOffline((Date.now() - State.data.lastSeen) / 1000);
     // 첫 터치에서 오디오 잠금 해제 (iOS)

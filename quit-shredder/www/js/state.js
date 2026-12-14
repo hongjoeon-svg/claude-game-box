@@ -9,7 +9,9 @@ var State = (function () {
       coins: 0,
       totalEarned: 0,     // 이번 회사에서 번 총 코인
       shredded: 0,        // 갈아버린 물건 수
-      up: { blade: 0, feeder: 0, overtime: 0 },   // 업그레이드 레벨
+      bossKills: 0,       // 본사 빌딩 파쇄 횟수 (이번 회사)
+      seenTiers: 1,       // 해금 안내를 본 최고 티어
+      up: { blade: 0, mouth: 0, feeder: 0, combo: 0, overtime: 0 },   // 업그레이드 레벨
       settings: { sound: true, vibe: true },
       lastSeen: Date.now(),
     };

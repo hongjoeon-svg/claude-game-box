@@ -52,10 +52,21 @@ var Econ = (function () {
   function coinMult(st) { return 1; }
 
   // 자동 투입기: 초당 투입 개수
-  function feederRate(st) { return U('feeder').ratePerLevel * lv(st, 'feeder'); }
+  function feederRate(st) {
+    var f = U('feeder'), L = lv(st, 'feeder');
+    return f.ratePerLevel * L * Math.pow(f.milestoneMult || 1, Math.floor(L / (f.milestoneEvery || 1e9)));
+  }
 
-  // 지금 해금된 최고 티어
-  function unlockedTier(st) { return 1; }
+  // 지금 해금된 최고 티어 (입구 크기 레벨 + 1)
+  function unlockedTier(st) { return 1 + lv(st, 'mouth'); }
+
+  // 입구 폭 (그림용)
+  function mouthWidth(st) { var w = U('mouth').widths; return w[Math.min(w.length - 1, lv(st, 'mouth'))]; }
+
+  // 콤보
+  function comboMax(st) { return C.combo.baseMaxStacks + U('combo').stacksPerLevel * lv(st, 'combo'); }
+  function comboWindow(st) { return C.combo.window + U('combo').windowPerLevel * lv(st, 'combo'); }
+  function comboMult(st, stacks) { return 1 + C.combo.perStack * Math.min(stacks, comboMax(st)); }
 
   // 선반/투입기에 나오는 물건 확률표 [{def, p}]
   function spawnTable(st) {
@@ -102,6 +113,7 @@ var Econ = (function () {
     cost: cost, bulkCost: bulkCost, affordable: affordable, maxLevel: maxLevel, lv: lv,
     dps: dps, coinMult: coinMult, feederRate: feederRate, unlockedTier: unlockedTier,
     spawnTable: spawnTable, avgItem: avgItem, idleRate: idleRate, offlineCapSec: offlineCapSec, offline: offline,
+    mouthWidth: mouthWidth, comboMax: comboMax, comboWindow: comboWindow, comboMult: comboMult,
   };
 })();
 

@@ -166,3 +166,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .ver { margin-top: 8px; font-size: 11.5px; color: #6c7488; }
 .mbody .small { font-size: 12px; color: var(--sub); margin-top: 4px; }
 .mbody .small b, .mbody p b { color: #ffd8a8; }
+.tier-name { font-size: 15px; font-weight: 900; color: #ffc078; margin-bottom: 8px; }
+.newitems { list-style: none; text-align: left; background: #151a25; border-radius: 12px; padding: 8px 12px; }
+.newitems li { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; }
+.newitems li:last-child { border-bottom: 0; }
+.newitems span { font-size: 12.5px; color: var(--sub); }
