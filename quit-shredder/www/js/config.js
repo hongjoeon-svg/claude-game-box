@@ -73,6 +73,113 @@ var CONFIG = {
     respawnSec: 90,       // 갈고 나서 다음 빌딩이 올 때까지(초)
   },
 
+  // ---- 퇴사(환생) -----------------------------------------------------------
+  // 본사 빌딩을 한 번이라도 갈면 퇴사 가능. 코인·업그레이드는 초기화, 대신 '자유 포인트'
+  // 받는 포인트 = floor( (이번 회사에서 번 총 코인 ÷ divisor) ^ exponent )
+  prestige: {
+    divisor: 1e9,
+    exponent: 0.5,
+    // 자유 포인트로 사는 영구 업그레이드. 가격 = ceil(baseCost × growth^레벨)
+    perks: {
+      salary:   { name: '연봉 협상',     desc: '모든 코인 보상',        baseCost: 1, growth: 1.6, per: 0.5,  maxLevel: null },
+      sharpen:  { name: '장인의 칼날',   desc: '파쇄 속도',            baseCost: 1, growth: 1.6, per: 0.5,  maxLevel: null },
+      knowhow:  { name: '자동화 노하우', desc: '자동 투입 속도',        baseCost: 2, growth: 1.7, per: 0.5,  maxLevel: null },
+      severance:{ name: '퇴직금',        desc: '새 회사 시작 코인',     baseCost: 2, growth: 2.2, base: 2000, mult: 12, maxLevel: 6 },
+      headhunt: { name: '헤드헌팅',      desc: '처음부터 높은 티어로 입사', baseCost: 4, growth: 3,  maxLevel: 3 },
+      nightowl: { name: '칼퇴 본능',     desc: '오프라인 수익 효율',     baseCost: 2, growth: 1.8, per: 0.1,  maxLevel: 5 },
+    },
+  },
+
+  // ---- 회사 테마 (퇴사할 때마다 다음 회사로. 끝까지 가면 처음부터 반복) ---------------
+  // 색감과 물건 이름만 바뀜. items 에 없는 물건은 기본 이름 그대로
+  themes: [
+    {
+      id: 'sme', type: '중소기업', company: '(주)대충물산', motto: ['오늘 할 일을', '내일의 나에게'],
+      pal: { wall0: '#2e3b4e', wall1: '#233042', floor: '#1a2230', sky0: '#141a33', sky1: '#3a2c5a', accent: '#ff8a3d', body0: '#3a3f4b', body1: '#24272f', feeder0: '#4dabf7', feeder1: '#1971c2' },
+      items: {},
+    },
+    {
+      id: 'startup', type: '스타트업', company: '(주)혁신팩토리', motto: ['우리는 가족입니다', '(야근도 가족처럼)'],
+      pal: { wall0: '#3b2f63', wall1: '#2a2148', floor: '#1d1733', sky0: '#1b1440', sky1: '#5b2a6e', accent: '#20c997', body0: '#2f3650', body1: '#1e2235', feeder0: '#63e6be', feeder1: '#0ca678' },
+      items: {
+        postit: { name: '회고 포스트잇', flavor: 'Keep / Problem / 퇴사' },
+        report: { name: '피치덱 v27', flavor: '투자 유치 D-1' },
+        minutes: { name: '스탠드업 회의록', flavor: '15분이라며 (1시간째)' },
+        nightpad: { name: 'OKR 시트', flavor: '목표 달성률 3%' },
+        chat: { name: '슬랙 멘션', flavor: '@channel 다들 보셨죠?' },
+        mail: { name: '노션 알림 999+', flavor: '페이지를 수정했습니다' },
+        excel: { name: '지표 대시보드', flavor: '리텐션이 이상해요' },
+        chair: { name: '짐볼 의자', flavor: '자세 교정 (효과 없음)' },
+        printer: { name: '3D 프린터', flavor: '출력 실패 47%' },
+        board: { name: '칸반 보드', flavor: 'Doing에만 87개' },
+        pantry: { name: '스낵바', flavor: '그래놀라만 남음' },
+        meeting: { name: '폰부스', flavor: '통화 중 (3시간째)' },
+        elevator: { name: '공유오피스 출입문', flavor: '카드 미등록' },
+        hq: { name: '공유오피스 빌딩', flavor: '월세 3배 인상' },
+      },
+    },
+    {
+      id: 'chaebol', type: '대기업', company: '대한그룹 본사', motto: ['고객 감동', '직원은 감동 중'],
+      pal: { wall0: '#1f2f4a', wall1: '#162238', floor: '#101827', sky0: '#0c1428', sky1: '#24375e', accent: '#fcc419', body0: '#343b4a', body1: '#1f2430', feeder0: '#ffd43b', feeder1: '#e8a400' },
+      items: {
+        postit: { name: '결재 메모', flavor: '검토 바람 (전무님)' },
+        report: { name: '주간보고서', flavor: '보고를 위한 보고' },
+        minutes: { name: '임원 회의록', flavor: '말씀 잘 들었습니다' },
+        nightpad: { name: '품의서', flavor: '결재 라인 11단계' },
+        chat: { name: '그룹웨어 쪽지', flavor: '전 직원 필독' },
+        mail: { name: '인사팀 메일', flavor: '평가 시즌 안내' },
+        excel: { name: '실적 집계표', flavor: '목표 대비 98.9%' },
+        chair: { name: '임원 의자', flavor: '앉으면 승진?' },
+        printer: { name: '복합기', flavor: '출력 대기 47건' },
+        board: { name: '전략 보드', flavor: 'Vision 2030 (2031)' },
+        pantry: { name: '사내 카페', flavor: '줄 30명' },
+        meeting: { name: '대회의실', flavor: '보고 리허설 중' },
+        elevator: { name: '임원 전용 엘리베이터', flavor: '직원 탑승 금지' },
+        hq: { name: '그룹 사옥', flavor: '퇴사각 120%' },
+      },
+    },
+    {
+      id: 'public', type: '공기업', company: '한국무사안일공사', motto: ['규정대로', '전례대로'],
+      pal: { wall0: '#2f4038', wall1: '#22302a', floor: '#18211d', sky0: '#121c1a', sky1: '#2f4a3a', accent: '#94d82d', body0: '#3d4440', body1: '#262b28', feeder0: '#a9e34b', feeder1: '#5c940d' },
+      items: {
+        postit: { name: '인수인계 메모', flavor: '전임자 연락 두절' },
+        report: { name: '공문', flavor: '협조 요청 (재재요청)' },
+        minutes: { name: '회의 결과 보고', flavor: '추후 재논의' },
+        nightpad: { name: '기안문', flavor: '예산 없음' },
+        chat: { name: '내부 메신저', flavor: '감사 대비 자료 요청' },
+        mail: { name: '공람 문서 999+', flavor: '확인 후 서명 바람' },
+        excel: { name: '예산 집행표', flavor: '불용액 발생' },
+        chair: { name: '팔걸이 없는 의자', flavor: '직급 미달' },
+        printer: { name: '도트 프린터', flavor: '지지직… (1998년산)' },
+        board: { name: '업무 분장표', flavor: '담당자: 미정' },
+        pantry: { name: '휴게실', flavor: '녹차 티백 1개' },
+        meeting: { name: '세미나실', flavor: '외부 강사 대기 중' },
+        elevator: { name: '화물용 엘리베이터', flavor: '정원 초과' },
+        hq: { name: '본청 청사', flavor: '정년 보장 (퇴사함)' },
+      },
+    },
+    {
+      id: 'global', type: '외국계', company: '글로벌시너지코리아', motto: ['Synergy!', 'Alignment!'],
+      pal: { wall0: '#3a3a44', wall1: '#2a2a33', floor: '#1c1c23', sky0: '#15151f', sky1: '#40304a', accent: '#ff6b6b', body0: '#3b3d46', body1: '#24252c', feeder0: '#ff8787', feeder1: '#e03131' },
+      items: {
+        postit: { name: 'To-do 메모', flavor: 'Action item 37개' },
+        report: { name: 'Weekly Report', flavor: 'ASAP 부탁드립니다' },
+        minutes: { name: 'Global Call 노트', flavor: '새벽 2시 미팅' },
+        nightpad: { name: 'Expense 정산', flavor: '영수증 분실' },
+        chat: { name: 'Teams 알림', flavor: 'Quick sync 가능?' },
+        mail: { name: '본사 메일 999+', flavor: 'Per my last email' },
+        excel: { name: 'Forecast 시트', flavor: '#N/A #N/A' },
+        chair: { name: '스탠딩 데스크', flavor: '앉고 싶다' },
+        printer: { name: '보안 프린터', flavor: '사원증 태그 실패' },
+        board: { name: 'Roadmap 보드', flavor: 'Q3 → Q4 → Next year' },
+        pantry: { name: 'Pantry', flavor: '카페인 고갈' },
+        meeting: { name: 'Huddle Room', flavor: "Let's take it offline" },
+        elevator: { name: '출입 게이트', flavor: 'Access denied' },
+        hq: { name: 'APAC 헤드쿼터', flavor: 'Restructuring 진행 중' },
+      },
+    },
+  ],
+
   // ---- 오프라인(방치) 수익 -------------------------------------------------
   // 앱을 꺼둔 동안: (자동 투입기 기준 초당 수익) × efficiency × 꺼둔 시간(최대치까지)
   offline: {

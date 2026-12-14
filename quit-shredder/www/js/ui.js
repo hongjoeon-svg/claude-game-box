@@ -18,6 +18,9 @@ var UI = (function () {
     overtime: '<svg viewBox="0 0 24 24"><path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.2A7 7 0 0 1 15.5 3.5z" fill="#ffe066" stroke="#e8a400" stroke-width="1.2"/><path d="M8 9v3.5l2.5 1.5" fill="none" stroke="#5c4300" stroke-width="1.6" stroke-linecap="round"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z" fill="currentColor"/><circle cx="12" cy="12" r="3.3" fill="#1f2533"/></svg>',
     wrench: '<svg viewBox="0 0 24 24"><path d="M14.7 3.3a5 5 0 0 0-5.9 6.6L3 15.7 3 21h5.3l5.8-5.8a5 5 0 0 0 6.6-5.9l-3 3-3.3-.5-.5-3.3z" fill="currentColor"/></svg>',
+    door: '<svg viewBox="0 0 24 24"><path d="M4 3h10v18H4z" fill="#fff" opacity=".95"/><circle cx="11.5" cy="12" r="1.1" fill="#c92a2a"/><path d="M15 12h6m-2.5-3 3 3-3 3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    salary: '<svg viewBox="0 0 24 24"><path d="M8 4h8l-2 3h-4z" fill="#c08a55"/><path d="M6.5 9.5C4 12 3 15 3.5 17.5 4 20 7 21 12 21s8-1 8.5-3.5C21 15 20 12 17.5 9.5z" fill="#e8a400"/><path d="M9.5 7h5l3 2.5h-11z" fill="#c08a55"/><text x="12" y="18" font-size="8" font-weight="900" text-anchor="middle" fill="#5c3d00">₩</text></svg>',
+    severance: '<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="13" rx="2" fill="#fff"/><path d="M2.5 7.5 12 14l9.5-6.5" fill="none" stroke="#adb5bd" stroke-width="1.5"/><rect x="5" y="15.5" width="14" height="2" rx="1" fill="#ffd43b"/><text x="12" y="12.5" font-size="5" font-weight="900" text-anchor="middle" fill="#c92a2a">퇴직금</text></svg>',
     lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" fill="#868e96"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="#868e96" stroke-width="2.4"/></svg>',
   };
 
@@ -29,7 +32,7 @@ var UI = (function () {
       single: true,
       effect: function (st) {
         var t = Econ.unlockedTier(st) + 1, tier = CONFIG.tiers[t - 1];
-        return '다음: <b>' + t + '티어 ' + tier.name + '</b> 해금<br>' + CONFIG.items.filter(function (d) { return d.tier === t; }).map(function (d) { return d.name; }).join(' · ');
+        return '다음: <b>' + t + '티어 ' + tier.name + '</b> 해금<br>' + CONFIG.items.filter(function (d) { return d.tier === t; }).map(function (d) { return Theme.name(d); }).join(' · ');
       } },
     { id: 'feeder', icon: 'feeder',
       effect: function (st, n) {
@@ -71,6 +74,10 @@ var UI = (function () {
     document.querySelector('#hud .coin').outerHTML = ICON.coin.replace('<svg', '<svg class="ico coin"');
 
     el.btnShop.addEventListener('click', function () { tap(); toggleSheet('shop'); });
+    el.btnQuit = $('btnQuit'); el.qsheet = $('qsheet'); el.quitBox = $('quitBox'); el.perkList = $('perkList');
+    el.btnQuit.querySelector('.i').innerHTML = ICON.door;
+    el.btnQuit.addEventListener('click', function () { tap(); toggleSheet('quit'); });
+    $('qsheetClose').addEventListener('click', function () { tap(); closeSheet(); });
     el.btnSettings.addEventListener('click', function () { tap(); openSettings(); });
     el.dim.addEventListener('click', function () { closeSheet(); });
     $('sheetClose').addEventListener('click', function () { tap(); closeSheet(); });
@@ -83,6 +90,7 @@ var UI = (function () {
       });
     });
     buildShop();
+    buildPerks();
   }
 
   function tap() { Sfx.unlock(); Sfx.click(); }
@@ -169,14 +177,129 @@ var UI = (function () {
 
   function toggleSheet(which) { if (sheetOpen === which) closeSheet(); else openSheet(which); }
   function openSheet(which) {
+    if (sheetOpen && sheetOpen !== which) closeSheet();
     sheetOpen = which;
-    renderShop();
-    el.sheet.classList.add('open'); el.dim.classList.add('open');
+    if (which === 'shop') { renderShop(); el.sheet.classList.add('open'); }
+    if (which === 'quit') { renderQuit(); el.qsheet.classList.add('open'); }
+    el.dim.classList.add('open');
   }
   function closeSheet() {
     sheetOpen = null;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    el.sheet.classList.remove('open'); el.dim.classList.remove('open');
+    el.sheet.classList.remove('open'); el.qsheet.classList.remove('open'); el.dim.classList.remove('open');
+  }
+
+  // ---------------------------------------------------------------- 퇴사 시트
+  var PERKS = [
+    { id: 'salary', icon: 'salary', fx: function (L, p) { return '모든 코인 <b>×' + (1 + p.per * L).toFixed(1) + '</b> → <b>×' + (1 + p.per * (L + 1)).toFixed(1) + '</b>'; } },
+    { id: 'sharpen', icon: 'blade', fx: function (L, p) { return '파쇄 속도 <b>×' + (1 + p.per * L).toFixed(1) + '</b> → <b>×' + (1 + p.per * (L + 1)).toFixed(1) + '</b>'; } },
+    { id: 'knowhow', icon: 'feeder', fx: function (L, p) { return '자동 투입 <b>×' + (1 + p.per * L).toFixed(1) + '</b> → <b>×' + (1 + p.per * (L + 1)).toFixed(1) + '</b>'; } },
+    { id: 'severance', icon: 'severance', fx: function (L) { return '시작 코인 <b>' + Fmt.num(Econ.startCoins({ perks: { severance: L } })) + '</b> → <b>' + Fmt.num(Econ.startCoins({ perks: { severance: L + 1 } })) + '</b>'; } },
+    { id: 'headhunt', icon: 'mouth', fx: function (L) { return '<b>' + (L + 1) + '티어</b>부터 → <b>' + (L + 2) + '티어</b>부터 시작'; } },
+    { id: 'nightowl', icon: 'overtime', fx: function (L, p) { var b = CONFIG.offline.efficiency; return '오프라인 효율 <b>' + Math.round((b + p.per * L) * 100) + '%</b> → <b>' + Math.round(Math.min(1, b + p.per * (L + 1)) * 100) + '%</b>'; } },
+  ];
+
+  function buildPerks() {
+    el.perkList.innerHTML = '';
+    PERKS.forEach(function (it) {
+      var p = CONFIG.prestige.perks[it.id];
+      var card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = '<div class="cico">' + ICON[it.icon] + '</div><div class="cmain"><div class="ctitle"><span class="nm"></span> <span class="lv"></span></div><div class="cdesc"></div></div><button class="buy pt"><span class="pr"></span></button>';
+      card.querySelector('.nm').textContent = p.name;
+      card.querySelector('.buy').addEventListener('click', function () { buyPerk(it.id); });
+      el.perkList.appendChild(card);
+      it.card = card;
+    });
+  }
+
+  function renderQuit() {
+    var st = State.data, m = st.meta, th = Theme.cur(), nx = Theme.next();
+    var can = st.bossKills > 0, gain = Econ.prestigePoints(st);
+    var hq = CONFIG.items.filter(function (d) { return d.boss; })[0];
+    el.quitBox.innerHTML =
+      '<div class="co">지금 다니는 곳 · ' + th.type + ' · ' + (m.quits + 1) + '번째 회사<b>' + Theme.company() + '</b></div>' +
+      '<div class="pts">보유 자유 포인트<b>' + Fmt.num(m.points) + '</b></div>' +
+      (can ? '<div class="gain">지금 퇴사하면 자유 포인트 +' + Fmt.num(gain) + '</div>'
+           : '<div class="gain" style="color:#adb5bd">' + Theme.name(hq) + '을(를) 갈아야 퇴사할 수 있어요</div>') +
+      '<button class="mbtn quitgo" id="btnQuitGo"' + (can ? '' : ' disabled') + '>사직서 내기</button>' +
+      '<div class="note">다음 회사: <b>' + Theme.company(nx, m.quits + 1) + '</b> (' + nx.type + ')<br>' +
+      '코인·업그레이드는 초기화, 자유 포인트와 영구 업그레이드는 유지돼요.<br>이번 회사에서 많이 벌수록 포인트가 늘어요 (번 코인 ' + Fmt.num(st.totalEarned) + ')</div>';
+    var b = el.quitBox.querySelector('#btnQuitGo');
+    if (b) b.addEventListener('click', function () { tap(); confirmQuit(); });
+    PERKS.forEach(function (it) {
+      var p = CONFIG.prestige.perks[it.id], L = Econ.perk(st, it.id), max = Econ.perkMax(it.id);
+      var card = it.card;
+      card.querySelector('.lv').textContent = 'Lv.' + L;
+      var btn = card.querySelector('.buy');
+      if (L >= max) { card.querySelector('.cdesc').innerHTML = p.desc + ' · <b>최대 레벨</b>'; btn.disabled = true; btn.querySelector('.pr').textContent = 'MAX'; return; }
+      card.querySelector('.cdesc').innerHTML = it.fx(L, p);
+      var c = Econ.perkCost(it.id, L);
+      btn.disabled = m.points < c;
+      btn.querySelector('.pr').innerHTML = '<i class="ptico">P</i>' + Fmt.num(c);
+    });
+  }
+
+  function buyPerk(id) {
+    var m = State.data.meta, L = Econ.perk(State.data, id), c = Econ.perkCost(id, L);
+    if (m.points < c) { Sfx.error(); return; }
+    m.points -= c; m.perks[id] = L + 1;
+    // 지금 회사에도 바로 적용되는 것: 헤드헌팅은 입구 레벨이 모자라면 올려줌
+    if (id === 'headhunt' && State.data.up.mouth < m.perks.headhunt) { State.data.up.mouth = m.perks.headhunt; Game.onBuy('mouth', 0); }
+    Sfx.buy(); Haptics.impact('medium'); State.save();
+    renderQuit();
+  }
+
+  function confirmQuit() {
+    var st = State.data, gain = Econ.prestigePoints(st), nx = Theme.next();
+    modal({
+      title: '사직서를 낼까요?',
+      html: '<p>코인 <b>' + Fmt.num(st.coins) + '</b>과 업그레이드가 전부 초기화돼요.</p>' +
+        '<div class="big" style="color:#b197fc">자유 포인트 +' + Fmt.num(gain) + '</div>' +
+        '<p class="small">다음 회사: ' + Theme.company(nx, st.meta.quits + 1) + ' (' + nx.type + ')</p>',
+      buttons: [
+        { text: '조금 더 다닐래요' },
+        { text: '퇴사합니다', cls: 'quitgo', onClick: doQuit },
+      ],
+    });
+  }
+
+  function doQuit() {
+    closeSheet();
+    var gained = State.prestige();
+    Game.resetRun();
+    Sfx.fanfare(); Haptics.success();
+    shown = {};
+    var th = Theme.cur(), st = State.data;
+    setTimeout(function () {
+      modal({
+        title: '입사를 축하합니다!',
+        html: '<div class="company-card"><div class="ty">' + th.type + ' · ' + (st.meta.quits + 1) + '번째 회사</div><div class="nm">' + Theme.company() + '</div>' +
+          '<div class="mo">사훈: ' + th.motto[0] + ' ' + th.motto[1] + '</div></div>' +
+          '<p>자유 포인트 <b>+' + Fmt.num(gained) + '</b> (보유 ' + Fmt.num(st.meta.points) + ')<br>' +
+          (st.coins > 0 ? '퇴직금 <b>' + Fmt.num(st.coins) + '</b> 코인으로 시작해요<br>' : '') +
+          '새 회사의 스트레스도 갈아버리세요</p>',
+        buttons: [{ text: '출근하기', cls: 'primary' }],
+      });
+    }, 250);
+  }
+
+  // 본사 빌딩을 처음 갈았을 때 (회사마다 한 번)
+  function showEnding(firstEver) {
+    var st = State.data, hq = CONFIG.items.filter(function (d) { return d.boss; })[0];
+    modal({
+      title: '퇴사각 100%',
+      cls: 'ending',
+      html: (firstEver ? '<p>A4 보고서 한 장으로 시작해서…</p>' : '') +
+        '<div class="big">' + Theme.name(hq) + '<br>파쇄 완료</div>' +
+        '<p>' + (firstEver ? '축하합니다. 회사를 통째로 갈아버렸어요.<br>' : '') +
+        '이제 <b>사직서</b>를 낼 수 있어요. 퇴사하면 <b>자유 포인트 ' + Fmt.num(Econ.prestigePoints(st)) + '</b>를 받고<br>더 센 파쇄기로 새 회사에서 시작해요.</p>' +
+        '<p class="small">더 다니면서 빌딩을 더 갈수록 포인트가 늘어나요</p>',
+      buttons: [
+        { text: '조금 더 다니기' },
+        { text: '퇴사 화면', cls: 'quitgo', onClick: function () { openSheet('quit'); } },
+      ],
+    });
   }
 
   // ---------------------------------------------------------------- 모달
@@ -247,7 +370,7 @@ var UI = (function () {
     var t = CONFIG.tiers[tier - 1];
     var items = CONFIG.items.filter(function (d) { return d.tier === tier; });
     var html = '<p class="tier-name">' + tier + '티어 · ' + t.name + '</p><ul class="newitems">' +
-      items.map(function (d) { return '<li><b>' + d.name + '</b><span>"' + d.flavor + '"</span></li>'; }).join('') + '</ul>' +
+      items.map(function (d) { return '<li><b>' + Theme.name(d) + '</b><span>"' + Theme.flavor(d) + '"</span></li>'; }).join('') + '</ul>' +
       (items.some(function (d) { return d.boss; }) ? '<p class="small">곧 결재 대기함에 도착합니다…<br>도착하면 직접 넣고 <b>파쇄기를 연타</b>하세요!</p>' : '<p class="small">더 단단한 만큼 보상도 커요</p>');
     modal({ title: tier >= 5 ? '최종 보스 등장' : '새 업무 해금!', html: html, buttons: [{ text: '갈아버리자', cls: 'primary' }] });
   }
@@ -288,12 +411,18 @@ var UI = (function () {
       refreshT = 0.2;
       el.btnShop.classList.toggle('has', anyAffordable());
       if (sheetOpen === 'shop') renderShop();
+      if (sheetOpen === 'quit') renderQuit();
+      var m = st.meta, canQuit = st.bossKills > 0;
+      el.btnQuit.hidden = !(canQuit || m.quits > 0 || m.points > 0);
+      el.btnQuit.classList.toggle('has', canQuit);
+      var anyPerk = PERKS.some(function (it) { return m.points >= Econ.perkCost(it.id, Econ.perk(st, it.id)); });
+      el.btnQuit.querySelector('.dot').style.display = anyPerk ? 'block' : '';
     }
     if (el.hint && st.shredded >= 3 && !el.hint.hidden) el.hint.hidden = true;
   }
 
   return {
-    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline, showTierUnlock: showTierUnlock,
+    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline, showTierUnlock: showTierUnlock, showEnding: showEnding, openSheet: openSheet,
     applySettings: applySettings, ICON: ICON,
   };
 })();

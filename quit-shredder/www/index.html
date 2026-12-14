@@ -26,16 +26,29 @@
   <nav id="bottombar">
     <button id="btnSettings" class="bb icon" aria-label="설정"></button>
     <button id="btnShop" class="bb primary"><span class="i"></span>업그레이드<i class="dot"></i></button>
+    <button id="btnQuit" class="bb quit" hidden><span class="i"></span><span class="t">퇴사</span><i class="dot"></i></button>
   </nav>
 
   <div id="dim"></div>
-  <section id="sheet" aria-label="업그레이드">
+  <section id="sheet" class="sheet" aria-label="업그레이드">
     <div class="sheet-head">
       <h2>업그레이드</h2>
       <div id="buyModes" class="modes"><button data-m="1" class="on">1개</button><button data-m="10">10개</button><button data-m="max">최대</button></div>
       <button id="sheetClose" class="x" aria-label="닫기">✕</button>
     </div>
     <div id="shopList" class="sheet-body"></div>
+  </section>
+
+  <section id="qsheet" class="sheet" aria-label="퇴사">
+    <div class="sheet-head">
+      <h2>퇴사 · 이직</h2>
+      <button id="qsheetClose" class="x" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="quitBox" class="quitbox"></div>
+      <div class="sec-title">영구 업그레이드 · 자유 포인트로 구매 (퇴사해도 유지)</div>
+      <div id="perkList"></div>
+    </div>
   </section>
 
   <div id="modal"></div>
@@ -47,6 +60,7 @@
 <script src="js/format.js"></script>
 <script src="js/economy.js"></script>
 <script src="js/state.js"></script>
+<script src="js/theme.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/haptics.js"></script>
 <script src="js/items.js"></script>

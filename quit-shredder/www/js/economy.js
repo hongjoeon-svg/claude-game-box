@@ -41,20 +41,39 @@ var Econ = (function () {
 
   function lv(st, id) { return (st.up && st.up[id]) || 0; }
 
+  // ---- 퇴사(환생) 영구 업그레이드
+  function P(id) { return C.prestige.perks[id]; }
+  function perk(st, id) { return (st.meta && st.meta.perks && st.meta.perks[id]) || 0; }
+  function perkMax(id) { var m = P(id).maxLevel; return m == null ? Infinity : m; }
+  function perkCost(id, level) { return level >= perkMax(id) ? Infinity : Math.ceil(P(id).baseCost * Math.pow(P(id).growth, level)); }
+  function prestigePoints(st) {
+    if (!(st.bossKills > 0)) return 0;
+    return Math.max(1, Math.floor(Math.pow(st.totalEarned / C.prestige.divisor, C.prestige.exponent)));
+  }
+  function startCoins(meta) {
+    var L = (meta && meta.perks && meta.perks.severance) || 0;
+    return L > 0 ? P('severance').base * Math.pow(P('severance').mult, L - 1) : 0;
+  }
+  function startMouth(meta) { return (meta && meta.perks && meta.perks.headhunt) || 0; }
+
   // 칼날: 초당 파쇄량
   function dps(st) {
     var b = U('blade'), L = lv(st, 'blade');
     var m = Math.pow(b.milestoneMult, Math.floor(L / b.milestoneEvery));
-    return b.baseDps * Math.pow(b.dpsGrowth, L) * m;
+    return b.baseDps * Math.pow(b.dpsGrowth, L) * m * (1 + P('sharpen').per * perk(st, 'sharpen')) * (st.boost && st.boost.speedUntil > Date.now() ? 2 : 1);
   }
 
-  // 코인 배수 (나중 단계에서 환생·결제 배수가 붙음)
-  function coinMult(st) { return 1; }
+  // 코인 배수: 퇴사 보너스(연봉 협상) × 결제(광고 제거 패키지 2배)
+  function coinMult(st) {
+    return (1 + P('salary').per * perk(st, 'salary')) * (st.iap && st.iap.removeAds ? 2 : 1);
+  }
+
+  function offlineEff(st) { return Math.min(1, C.offline.efficiency + P('nightowl').per * perk(st, 'nightowl')); }
 
   // 자동 투입기: 초당 투입 개수
   function feederRate(st) {
-    var f = U('feeder'), L = lv(st, 'feeder');
-    return f.ratePerLevel * L * Math.pow(f.milestoneMult || 1, Math.floor(L / (f.milestoneEvery || 1e9)));
+    var f = U('feeder'), L = lv(st, 'feeder') + ((st.iap && st.iap.feederPlus) || 0);
+    return f.ratePerLevel * L * Math.pow(f.milestoneMult || 1, Math.floor(L / (f.milestoneEvery || 1e9))) * (1 + P('knowhow').per * perk(st, 'knowhow'));
   }
 
   // 지금 해금된 최고 티어 (입구 크기 레벨 + 1)
@@ -106,7 +125,7 @@ var Econ = (function () {
   function offline(st, elapsedSec) {
     var cap = offlineCapSec(st);
     var used = Math.min(Math.max(0, elapsedSec), cap);
-    return { sec: used, capped: elapsedSec > cap, cap: cap, coins: idleRate(st) * C.offline.efficiency * used };
+    return { sec: used, capped: elapsedSec > cap, cap: cap, coins: idleRate(st) * offlineEff(st) * used };
   }
 
   return {
@@ -114,6 +133,8 @@ var Econ = (function () {
     dps: dps, coinMult: coinMult, feederRate: feederRate, unlockedTier: unlockedTier,
     spawnTable: spawnTable, avgItem: avgItem, idleRate: idleRate, offlineCapSec: offlineCapSec, offline: offline,
     mouthWidth: mouthWidth, comboMax: comboMax, comboWindow: comboWindow, comboMult: comboMult,
+    perk: perk, perkMax: perkMax, perkCost: perkCost, prestigePoints: prestigePoints, startCoins: startCoins, startMouth: startMouth,
+    offlineEff: offlineEff,
   };
 })();
 

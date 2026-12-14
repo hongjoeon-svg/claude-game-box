@@ -118,7 +118,7 @@ var Game = (function () {
     var it = spawn(b);
     it.vy = 200;
     it.boss = true;
-    FX.pop('본사 빌딩 도착!', L.cx, L.shelfY - 120, { size: 22, color: '#ff8787', max: 2 });
+    FX.pop(Theme.name(b) + ' 도착!', L.cx, L.shelfY - 120, { size: 22, color: '#ff8787', max: 2 });
     Sfx.fanfare();
     emit('bossArrive', it);
   }
@@ -274,7 +274,7 @@ var Game = (function () {
     var big = d.tier >= 3;
     if (d.boss) {
       FX.pop('+' + Fmt.num(reward), L.cx, L.mouthY - 90, { size: 48, big: true, color: '#ffd43b', max: 3, vy: -40 });
-      FX.pop('본사 빌딩 파쇄 완료', L.cx, L.mouthY - 140, { size: 20, color: '#ff8787', max: 3, vy: -30 });
+      FX.pop(Theme.name(d) + ' 파쇄 완료', L.cx, L.mouthY - 140, { size: 20, color: '#ff8787', max: 3, vy: -30 });
       FX.shake(1);
       bossCd = CONFIG.boss.respawnSec;
       st.bossKills = (st.bossKills || 0) + 1;
@@ -523,7 +523,7 @@ var Game = (function () {
     }
     // 본체
     var g = ctx.createLinearGradient(0, top, 0, bot);
-    g.addColorStop(0, '#4dabf7'); g.addColorStop(1, '#1971c2');
+    g.addColorStop(0, Theme.pal().feeder0); g.addColorStop(1, Theme.pal().feeder1);
     ctx.fillStyle = g; Items.rr(ctx, x0, top, x1 - x0, bot - top, 8); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x0 + 4, top + 4, x1 - x0 - 8, 3);
     // 톱니
@@ -556,7 +556,7 @@ var Game = (function () {
     c.width = Math.ceil(W * k); c.height = Math.ceil(H * k);
     var g = c.getContext('2d');
     g.scale(k, k);
-    var th = { wall0: '#2e3b4e', wall1: '#233042', floor: '#1a2230', accent: '#ff8a3d', sky0: '#141a33', sky1: '#3a2c5a' };
+    var th = Theme.pal();
     var wg = g.createLinearGradient(0, 0, 0, H);
     wg.addColorStop(0, th.wall0); wg.addColorStop(1, th.wall1);
     g.fillStyle = wg; g.fillRect(0, 0, W, H);
@@ -592,9 +592,10 @@ var Game = (function () {
     var px = 228, py = L.top + 26;
     g.fillStyle = '#e9e3d3'; Items.rr(g, px, py, 120, 56, 3); g.fill();
     g.strokeStyle = '#7c5c3b'; g.lineWidth = 4; Items.rr(g, px, py, 120, 56, 3); g.stroke();
-    Items.txt(g, '사 훈', px + 60, py + 15, 10, '#7c5c3b', 900);
-    Items.txt(g, '오늘 할 일을', px + 60, py + 31, 11, '#3b2f2f', 800);
-    Items.txt(g, '내일의 나에게', px + 60, py + 45, 11, '#3b2f2f', 800);
+    var tm = Theme.cur();
+    Items.txt(g, tm.company + ' 사훈', px + 60, py + 14, 8.5, '#7c5c3b', 900);
+    Items.txt(g, tm.motto[0], px + 60, py + 31, 10.5, '#3b2f2f', 800);
+    Items.txt(g, tm.motto[1], px + 60, py + 45, 10.5, '#3b2f2f', 800);
 
     // 선반
     var sy = L.shelfY;
@@ -634,7 +635,7 @@ var Game = (function () {
   }
 
   // ---------------------------------------------------------------- 파쇄기
-  var SH = { body0: '#3a3f4b', body1: '#24272f', accent: '#ff8a3d', lid0: '#e9ecef', lid1: '#9aa3ad' };
+  var SH = { lid0: '#e9ecef', lid1: '#9aa3ad' };
 
   function drawBinBack() {
     var b = L.bin;
@@ -654,9 +655,10 @@ var Game = (function () {
   function drawBody(jx, working) {
     var x = L.cx - L.bodyW / 2 + jx, y = L.mouthY + 8, w = L.bodyW, h = L.bodyH - 8;
     var g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, SH.body0); g.addColorStop(1, SH.body1);
+    var pal = Theme.pal();
+    g.addColorStop(0, pal.body0); g.addColorStop(1, pal.body1);
     ctx.fillStyle = g; Items.rr(ctx, x, y, w, h, 12); ctx.fill();
-    ctx.fillStyle = SH.accent; ctx.fillRect(x, y + h - 16, w, 5);
+    ctx.fillStyle = pal.accent; ctx.fillRect(x, y + h - 16, w, 5);
     // 배출구
     ctx.fillStyle = '#0b0c10'; Items.rr(ctx, L.cx - mouthW() * 0.45 + jx, y + h - 6, mouthW() * 0.9, 5, 2); ctx.fill();
     // LED
@@ -717,8 +719,8 @@ var Game = (function () {
     var cur = hopper[0];
     ctx.save(); ctx.beginPath(); ctx.rect(x + 4, y + 2, w - 8, h - 4); ctx.clip();
     if (cur) {
-      Items.txt(ctx, cur.def.name, L.cx + jx, y + 12, 11.5, '#8cff9a', 900);
-      var sub = cur.def.boss ? '남은 내구도 ' + Math.ceil(Math.max(0, cur.hp) / cur.max * 100) + '% · 파쇄기를 연타!' : '"' + cur.def.flavor + '"';
+      Items.txt(ctx, Theme.name(cur.def), L.cx + jx, y + 12, 11.5, '#8cff9a', 900);
+      var sub = cur.def.boss ? '남은 내구도 ' + Math.ceil(Math.max(0, cur.hp) / cur.max * 100) + '% · 파쇄기를 연타!' : '"' + Theme.flavor(cur.def) + '"';
       Items.txt(ctx, sub, L.cx + jx, y + 26, 9, cur.def.boss ? '#ff8787' : '#5fd17a', 700);
       var p = 1 - Math.max(0, cur.hp) / cur.max;
       ctx.fillStyle = 'rgba(140,255,154,.18)'; ctx.fillRect(x + 8, y + h - 5, w - 16, 2.5);
@@ -741,6 +743,15 @@ var Game = (function () {
     el.textContent = msg; el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1400);
+  }
+
+  // 퇴사 후 새 회사: 화면 위 물건·파쇄통 비우고 배경 다시 그림
+  function resetRun() {
+    shelf.length = 0; hopper.length = 0; flying.length = 0; belt.length = 0;
+    feedAcc = 0; combo = 0; comboT = 99; bossCd = 3; spawnT = 0.6;
+    earnEma = 0; finishEma = 0; drag = null;
+    FX.clear(); FX.setBin(L.bin, k);
+    bg = null;
   }
 
   // 업그레이드를 샀을 때 화면 반응
@@ -769,7 +780,7 @@ var Game = (function () {
 
   return {
     init: init, update: update, render: render, resize: resize, on: on, toast: toast, onBuy: onBuy,
-    incomeRate: incomeRate,
+    incomeRate: incomeRate, resetRun: resetRun,
     get combo() { return combo; },
     get layout() { return L; },
     debug: { shelf: shelf, hopper: hopper },

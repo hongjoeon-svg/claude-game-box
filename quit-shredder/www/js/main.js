@@ -62,6 +62,13 @@
     Game.init();
     UI.init();
     UI.applySettings();
+    Game.on('finish', function (it) {
+      var st = State.data;
+      if (it.def.boss && st.bossKills === 1) {
+        UI.closeSheet();
+        setTimeout(function () { UI.showEnding(st.meta.quits === 0); }, 1400);
+      }
+    });
     Game.on('tierUnlock', function (tier) {
       State.data.seenTiers = Math.max(State.data.seenTiers || 1, tier);
       UI.closeSheet();

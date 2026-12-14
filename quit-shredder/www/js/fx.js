@@ -19,6 +19,8 @@ var FX = (function () {
   function rnd(a, b) { return a + R() * (b - a); }
   function pick(a) { return a[(R() * a.length) | 0]; }
 
+  function clear() { parts.length = 0; pops.length = 0; compacting = 0; }
+
   // ---------------------------------------------------------------- 파쇄통(바닥 더미)
   function setBin(b, scaleK) {
     bin = b; k = scaleK;
@@ -245,7 +247,7 @@ var FX = (function () {
   }
 
   return {
-    setBin: setBin, emit: emit, pop: pop, shake: shake, update: update,
+    setBin: setBin, clear: clear, emit: emit, pop: pop, shake: shake, update: update,
     draw: draw, drawPile: drawPile, drawPops: drawPops,
     get shakeX() { return shakeX; }, get shakeY() { return shakeY; },
     get count() { return parts.length; },

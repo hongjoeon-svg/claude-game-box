@@ -95,13 +95,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ---------- 업그레이드 시트 ---------- */
 #dim { position: absolute; inset: 0; z-index: 9; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: .2s; }
 #dim.open { opacity: 1; pointer-events: auto; }
-#sheet {
+.sheet {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; height: 62%;
   background: var(--panel); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.45);
   transform: translateY(105%); transition: transform .26s cubic-bezier(.2,.9,.3,1.05), visibility 0s .26s;
   visibility: hidden; display: flex; flex-direction: column; padding-bottom: var(--sab);
 }
-#sheet.open { transform: translateY(0); visibility: visible; transition: transform .26s cubic-bezier(.2,.9,.3,1.05); }
+.sheet.open { transform: translateY(0); visibility: visible; transition: transform .26s cubic-bezier(.2,.9,.3,1.05); }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid rgba(255,255,255,.06); }
 .sheet-head h2 { font-size: 18px; font-weight: 900; flex: 1; }
 .modes { display: flex; background: #151a25; border-radius: 10px; padding: 3px; }
@@ -171,3 +171,27 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .newitems li { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; }
 .newitems li:last-child { border-bottom: 0; }
 .newitems span { font-size: 12.5px; color: var(--sub); }
+
+.bb.quit { width: auto; padding: 0 14px; flex: 0 0 auto; background: linear-gradient(180deg, #ff6b6b, #c92a2a); color: #fff; }
+.bb.quit .i { width: 22px; height: 22px; }
+.bb.quit.has { animation: glow 1.2s infinite; }
+@keyframes glow { 50% { box-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 18px rgba(255,107,107,.75); } }
+.quitbox { background: #151a25; border-radius: 16px; padding: 14px; text-align: center; }
+.quitbox .co { font-size: 13px; color: var(--sub); font-weight: 800; }
+.quitbox .co b { color: #fff; font-size: 16px; display: block; margin-top: 2px; }
+.quitbox .pts { margin: 12px 0 4px; font-size: 13px; color: var(--sub); font-weight: 800; }
+.quitbox .pts b { font-size: 26px; color: #b197fc; display: block; }
+.quitbox .gain { font-size: 14px; font-weight: 900; color: #ffd43b; margin: 6px 0 10px; }
+.quitbox .note { font-size: 12px; color: var(--sub); margin-top: 8px; line-height: 1.5; }
+.quitbox .mbtn { width: 100%; }
+.mbtn.quitgo { background: linear-gradient(180deg, #ff6b6b, #c92a2a); color: #fff; }
+.mbtn:disabled { background: #3a4152; color: #8b93a6; }
+.buy.pt { background: linear-gradient(180deg, #b197fc, #7048e8); box-shadow: 0 3px 0 #4c2cb0; }
+.buy.pt:disabled { background: #3a4152; box-shadow: 0 3px 0 #252a36; color: #8b93a6; }
+.buy .ptico { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #e5dbff; color: #5f3dc4; font-size: 10px; line-height: 14px; font-weight: 900; text-align: center; margin-right: 3px; }
+.ending .mbody .big { color: #ff8787; }
+.ending h3 { font-size: 22px; }
+.company-card { background: #151a25; border-radius: 14px; padding: 14px; margin: 6px 0 8px; }
+.company-card .ty { font-size: 12px; color: var(--sub); font-weight: 800; }
+.company-card .nm { font-size: 20px; font-weight: 900; margin: 2px 0 6px; }
+.company-card .mo { font-size: 13px; color: #ffd8a8; font-weight: 800; }

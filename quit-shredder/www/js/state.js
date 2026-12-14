@@ -14,8 +14,13 @@ var State = (function () {
       up: { blade: 0, mouth: 0, feeder: 0, combo: 0, overtime: 0 },   // 업그레이드 레벨
       settings: { sound: true, vibe: true },
       lastSeen: Date.now(),
+      // ---- 아래는 퇴사해도 유지 ----
+      meta: { quits: 0, points: 0, totalPoints: 0, best: 0, perks: { salary: 0, sharpen: 0, knowhow: 0, severance: 0, headhunt: 0, nightowl: 0 } },
     };
   }
+
+  // 퇴사해도 남는 것: meta(자유 포인트·영구 업그레이드), 설정, 결제, 튜토리얼
+  var KEEP = ['meta', 'settings', 'iap', 'tutorial'];
 
   // 저장본에 없는 새 항목은 기본값으로 채움 (버전이 올라가도 안 깨지게)
   function merge(base, saved) {
@@ -55,6 +60,24 @@ var State = (function () {
       } catch (e) {
         console.warn('저장 실패', e);
       }
+    },
+
+    // 퇴사: 포인트 받고 새 회사로
+    prestige: function () {
+      var old = api.data;
+      var gained = Econ.prestigePoints(old);
+      var n = fresh();
+      KEEP.forEach(function (k) { if (old[k] !== undefined) n[k] = old[k]; });
+      n.meta.points += gained;
+      n.meta.totalPoints += gained;
+      n.meta.quits += 1;
+      n.meta.best = Math.max(n.meta.best || 0, old.totalEarned);
+      n.coins = Econ.startCoins(n.meta);
+      n.up.mouth = Econ.startMouth(n.meta);
+      n.seenTiers = 1 + n.up.mouth;
+      api.data = n;
+      api.save();
+      return gained;
     },
 
     reset: function () {
