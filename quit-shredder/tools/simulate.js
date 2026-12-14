@@ -57,21 +57,33 @@ function bossTierCost(st) {
 
 function bestBuy(st, inc) {
   var goal = bossTierCost(st);
-  if (goal != null && goal <= inc * 600) return { id: 'mouth', cost: goal, score: 0 }; // 10분 안에 모이면 저축
-  var best = null;
-  Object.keys(CONFIG.upgrades).forEach(function (id) {
-    if (SKIP[id]) return;
-    if (CONFIG.upgrades[id].hidden) return;
-    var L = Econ.lv(st, id);
-    if (L >= Econ.maxLevel(id)) return;
-    var c = Econ.cost(id, L);
-    var nx = clone(st); nx.up[id] = L + 1;
+  if (goal != null && goal <= inc * 600) return { ids: ['mouth'], cost: goal, score: 0 }; // 10분 안에 모이면 저축
+  var best = null, cands = [];
+  // 단품 + '칼날+투입기 세트' (둘 중 하나만으론 안 늘 때가 많아서)
+  var packs = Object.keys(CONFIG.upgrades).filter(function (id) { return !SKIP[id] && !CONFIG.upgrades[id].hidden; })
+    .map(function (id) { return [id]; });
+  if (CONFIG.upgrades.feeder) packs.push(['blade', 'feeder']);
+  packs.forEach(function (ids) {
+    var nx = clone(st), c = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var L = Econ.lv(st, ids[i]);
+      if (L >= Econ.maxLevel(ids[i])) return;
+      c += Econ.cost(ids[i], L); nx.up[ids[i]] = L + 1;
+    }
     var gain = income(nx) - inc;
     if (gain <= 0) return;
     var wait = Math.max(0, c - st.coins) / Math.max(inc, 1e-9);
     var score = wait + c / gain;
-    if (!best || score < best.score) best = { id: id, cost: c, score: score };
+    var cand = { ids: ids, cost: c, score: score, wait: wait, payback: c / gain };
+    cands.push(cand);
+    if (!best || score < best.score) best = cand;
   });
+  // 제일 좋은 게 아직 비싸면, 그걸 모으는 동안 본전 뽑을 수 있는 싼 업그레이드는 먼저 산다
+  if (best && best.wait > 0) {
+    var quick = cands.filter(function (x) { return x.cost <= st.coins && x.payback < best.wait * 0.5; })
+      .sort(function (a, b) { return a.payback - b.payback; })[0];
+    if (quick) return quick;
+  }
   return best;
 }
 
@@ -109,7 +121,7 @@ function run() {
     for (var guard = 0; guard < 50; guard++) {
       var b = bestBuy(st, income(st));
       if (!b || b.cost > st.coins) break;
-      st.coins -= b.cost; st.up[b.id]++;
+      st.coins -= b.cost; b.ids.forEach(function (id) { st.up[id]++; });
       var tier = Econ.unlockedTier(st);
       if (tier !== lastTier) { events.push({ t: t, msg: '티어 ' + tier + ' 해금' }); lastTier = tier; }
     }
