@@ -1,0 +1,153 @@
+/*
+ * 한강 낚시왕 — 밸런스 설정 (이 파일만 고치면 수치 조정이 됩니다)
+ *
+ * 단위 메모
+ *  - 시간: 초
+ *  - 거리 d: 0(발밑) ~ 1(최대 사거리)로 정규화한 값. 화면에 보이는 m는 d × cast.maxMeters
+ *  - 텐션: 0 ~ 1. 1에 닿으면 줄이 끊어짐
+ *  - 무게: kg
+ */
+window.CONFIG = {
+  // ── 던지기 ───────────────────────────────────────────────
+  cast: {
+    gaugePeriod: 1.3,     // 파워 게이지가 0→최대→0 왕복하는 시간
+    minDistance: 0.12,    // 살짝만 눌러도 날아가는 최소 거리 (d)
+    flightTime: 0.85,     // 찌가 날아가는 시간
+    maxMeters: 40,        // d = 1일 때 표시되는 거리(m)
+  },
+
+  // ── 낚싯대 (2단계에서 업그레이드로 올라갈 값의 기본치) ─────────
+  rod: {
+    castRange: 1.0,       // 최대 사거리 배수 (1 = 화면 끝 근처까지)
+    tensionLimit: 1.0,    // 텐션 내구도 배수 (클수록 줄이 덜 끊김)
+    reelSpeed: 6.5,       // 감기 속도 (m/초)
+  },
+
+  // ── 입질 ────────────────────────────────────────────────
+  bite: {
+    waitMin: 1.8,         // 찌가 떨어진 뒤 진짜 입질까지 최소 대기
+    waitMax: 5.0,         // 최대 대기
+    nibbleMax: 3,         // 가짜 입질(찌 깔짝) 최대 횟수 — 이때 탭하면 헛챔질
+    window: 0.85,         // 진짜 입질 후 탭해야 하는 제한 시간 (물고기별 배수 적용)
+  },
+
+  // ── 릴링 미니게임 ────────────────────────────────────────
+  reel: {
+    startTension: 0.30,   // 챔질 직후 텐션
+    holdTensionRate: 1.0, // 누르고 있을 때 텐션 상승 배수 (물고기 tensionGain에 곱함)
+    struggleTensionMul: 2.6, // 물고기가 저항(파닥) 중일 때 누르면 텐션 상승 배수
+    releaseDecay: 0.55,   // 손을 뗐을 때 텐션 감소 (초당)
+    struggleReleaseDecay: 0.32, // 저항 중 손을 뗐을 때 텐션 감소 (줄이 풀려나가서 덜 줄어듦)
+    struggleReelMul: 0.35, // 저항 중 감기 효율 (0.35 = 35% 속도로만 감김)
+    calmDrift: 0.25,      // 손을 뗐을 때 평상시 물고기가 도망가는 속도 비율 (pullSpeed에 곱함)
+    reelMulLow: 0.5,      // 텐션 0일 때 감기 속도 배수 (줄이 느슨하면 잘 안 감김)
+    reelMulHigh: 1.4,     // 텐션 1일 때 감기 속도 배수 (팽팽할수록 빨리 감김 = 위험과 보상)
+    telegraph: 0.45,      // 물고기가 저항하기 직전 경고 표시 시간
+    slackThreshold: 0.12, // 이 텐션 아래로 내려가면 '줄 느슨함'
+    slackLimit: 1.8,      // 느슨한 상태가 이 시간 이상 지속되면 바늘이 빠짐
+    catchMeters: 0.6,     // 남은 거리가 이 이하가 되면 낚아 올림
+    dangerZone: 0.8,      // 텐션 게이지에서 빨간 구간 시작
+  },
+
+  // ── 지역 ────────────────────────────────────────────────
+  regions: [
+    {
+      id: 'hangang',
+      name: '한강',
+      fish: ['bungeo', 'ingeo', 'sogari'],
+    },
+  ],
+
+  // ── 물고기 ───────────────────────────────────────────────
+  // rarity: 등장 가중치 (클수록 자주)
+  // minDist: 이 거리(d) 이상 던져야 등장
+  // weight: [최소, 최대] kg — 멀리 던질수록 큰 개체가 나올 확률 ↑
+  // tensionGain: 누르고 있을 때 초당 텐션 상승량 (기본)
+  // pullSpeed: 물고기가 끌고 가는 속도 (m/초)
+  // struggleEvery: 저항 사이 간격 [최소, 최대]
+  // struggleDur: 저항 지속 시간 [최소, 최대]
+  // biteWindowMul: 입질 탭 제한시간 배수 (작을수록 빨리 탭해야 함)
+  // basePrice / pricePerKg: 2단계 판매 가격용 (지금은 표시만)
+  fish: {
+    bungeo: {
+      name: '붕어',
+      rarity: 60,
+      minDist: 0,
+      weight: [0.2, 0.9],
+      tensionGain: 0.22,
+      pullSpeed: 1.8,
+      struggleEvery: [2.4, 3.8],
+      struggleDur: [0.7, 1.2],
+      biteWindowMul: 1.15,
+      basePrice: 20,
+      pricePerKg: 30,
+      grade: '흔함',
+      // 생김새
+      look: {
+        bodyH: 0.56, colorTop: '#6b5a2e', color: '#b99a4a', belly: '#efe2a8',
+        fin: '#8a6f33', outline: '#2c2416', fins: 'round', pattern: 'scales', face: 'shock',
+      },
+      quotes: [
+        '아직 출근 안 했는데…',
+        '붕어빵 아니라고요!',
+        '오늘 점심 약속 있었는데…',
+        '3초 전 일은 기억 안 나요. 근데 이건 기억할 듯.',
+      ],
+    },
+    ingeo: {
+      name: '잉어',
+      rarity: 32,
+      minDist: 0.3,
+      weight: [1.5, 5.5],
+      tensionGain: 0.27,
+      pullSpeed: 2.6,
+      struggleEvery: [1.8, 3.0],
+      struggleDur: [1.0, 1.7],
+      biteWindowMul: 1.0,
+      basePrice: 60,
+      pricePerKg: 25,
+      grade: '보통',
+      look: {
+        bodyH: 0.48, colorTop: '#b8461f', color: '#ee8a3a', belly: '#ffe0b0',
+        fin: '#d0602a', outline: '#3a1a0c', fins: 'round', pattern: 'scales', whiskers: true, face: 'smug',
+      },
+      quotes: [
+        '나 이래 봬도 과장이야!',
+        '비늘 관리 받은 지 얼마 안 됐다고…',
+        '여의도 가는 길이었는데요?',
+        '연못 출신이라고 무시하지 마라.',
+      ],
+    },
+    sogari: {
+      name: '쏘가리',
+      rarity: 10,
+      minDist: 0.55,
+      weight: [0.6, 2.2],
+      tensionGain: 0.32,
+      pullSpeed: 3.2,
+      struggleEvery: [1.4, 2.4],
+      struggleDur: [0.6, 1.1],
+      biteWindowMul: 0.75,
+      basePrice: 150,
+      pricePerKg: 80,
+      grade: '희귀',
+      look: {
+        bodyH: 0.40, colorTop: '#6a6a22', color: '#c9b046', belly: '#f4ecc0',
+        fin: '#8d7a2a', outline: '#24220c', fins: 'spiky', pattern: 'spots', face: 'angry',
+      },
+      quotes: [
+        '내가 바로 한강의 쏘가리다!',
+        '가시 조심해, 진짜로.',
+        '오늘 운 좋은 줄 알아라.',
+        '사진 찍을 거면 왼쪽 얼굴로 부탁해.',
+      ],
+    },
+  },
+
+  // ── 연출 ────────────────────────────────────────────────
+  fx: {
+    vibrate: true,        // 웹 진동(navigator.vibrate) 사용 여부
+    shakeOnSnap: 10,      // 줄 끊어질 때 화면 흔들림 세기
+    shakeOnCatch: 6,
+  },
+};
