@@ -205,6 +205,8 @@
 // cats: 이 게임이 보이는 탭 — '1' 1인(AI·봇으로 혼자 가능 포함), '2' 2인, '3' 3인 이상, 'party' 단체/파티
 // c: 카드 포인트 컬러, emo2: 상단 일러스트의 보조 소품
 const GAMES = [
+  { id: 'rhythmfactory', cats: ['2', '3', 'party'], c: '#ffd23f', emoji: '🤖', emo2: '🔧', name: '리듬 팩토리: 엇박자 로봇 조립', ppl: '2~30인', extra: ['🥁 3박자 리듬', '📺 전광판 교란'],
+    desc: '위잉-철컥-깡! 3박 정각에 폰 PRESS로 로봇 머리를 프레스. 빨라졌다 뚝 느려지는 벨트, 반 박자 늦게 떨어지는 엇박자, 마지막 10초 블라인드. 누가 MISS 내면 모두의 폰이 지지직', how: '📺 프로젝터에서 열고 📱 QR·방 코드로 입장 · 소리 켜고', url: 'rhythm-factory.html?role=host' },
   { id: 'magnetcore', cats: ['2', '3', 'party'], c: '#2ef2ff', emoji: '🧲', emo2: '😈', name: '자석 코어: 극성 줄다리기', ppl: '2~30인', extra: ['🕹️ 실시간 물리', '😈 비밀 배신자'],
     desc: '폰 버튼을 꾹 눌러 코어를 황금 링 안에 붙잡아라! 0.1초마다 +10P. 그런데 10초 뒤, 누군가의 폰에만 \'벽에 처박으면 +1,200P\' 비밀 미션이 뜬다', how: '📺 프로젝터에서 열고 📱 QR·방 코드로 입장', url: 'magnet-core.html?role=host' },
   { id: 'blindbridge', cats: ['1', '2', '3', 'party'], c: '#3ef0b0', emoji: '🌉', emo2: '👀', name: '블라인드 징검다리', ppl: '1~30인', extra: ['🧠 3초 기억력', '🤖 봇과 혼자도', '🙋 호스트도 참여'],
