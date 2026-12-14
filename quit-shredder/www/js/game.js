@@ -6,7 +6,9 @@ var Game = (function () {
   var W = 390, H = 844, s = 1, dpr = 1, k = 1;
   var app, canvas, ctx;
   var L = {};
-  var shelf = [], hopper = [], flying = [];
+  var shelf = [], hopper = [], flying = [], belt = [];
+  var feedAcc = 0, beltPhase = 0, gearRot = 0;
+  var earnEma = 0, finishEma = 0;
   var spawnT = 0.4, time = 0, bladePhase = 0, jolt = 0;
   var drag = null;
   var bg = null;
@@ -21,14 +23,11 @@ var Game = (function () {
   function dps() { return Econ.dps(S()); }
   function coinMult() { return Econ.coinMult(S()); }
   function mouthW() { return 132; }
-  function unlockedItems() { return CONFIG.items.filter(function (d) { return d.tier === 1; }); }
 
   function pickDef() {
-    var list = unlockedItems(), tot = 0, i;
-    for (i = 0; i < list.length; i++) tot += list[i].weight;
-    var r = R() * tot;
-    for (i = 0; i < list.length; i++) { r -= list[i].weight; if (r <= 0) return list[i]; }
-    return list[list.length - 1];
+    var rows = Econ.spawnTable(S()), r = R();
+    for (var i = 0; i < rows.length; i++) { r -= rows[i].p; if (r <= 0) return rows[i].def; }
+    return rows[rows.length - 1].def;
   }
 
   // ================================================================ 배치
@@ -65,6 +64,9 @@ var Game = (function () {
     L.bodyH = Math.max(92, ph * 0.19);
     L.bodyBottom = L.mouthY + L.bodyH;
     L.bin = { x0: L.cx - L.bodyW / 2 + 12, x1: L.cx + L.bodyW / 2 - 12, top: L.bodyBottom, floor: L.bottom - 2 };
+    L.beltY = L.mouthY - 14;
+    L.beltX0 = -4; L.beltX1 = L.cx - L.bodyW / 2 - 14;
+    L.feederTop = Math.max(L.shelfY + 22, L.beltY - 74);
     FX.setBin(L.bin, k);
     Items.clearCache();
     bg = null;
@@ -95,6 +97,38 @@ var Game = (function () {
 
   // ================================================================ 투입
   function hopperCount() { return hopper.length + flying.length; }
+
+  // ================================================================ 자동 투입기
+  function feederUpdate(dt) {
+    var rate = Econ.feederRate(S());
+    beltPhase += dt * (belt.length ? 1 : 0.25);
+    gearRot += dt * (rate > 0 ? 3 : 0);
+    if (rate <= 0) return;
+    var vis = CONFIG.upgrades.feeder.visualPerSec;
+    var bundle = Math.max(1, Math.ceil(rate / vis));
+    feedAcc = Math.min(feedAcc + rate * dt, bundle * 3);
+    var bx = L.beltX1;
+    if (feedAcc >= bundle && belt.length < 3) {
+      feedAcc -= bundle;
+      var def = pickDef();
+      belt.push({ def: def, x: L.beltX0 - 30, y: 0, sc: 0.5, rot: 0, st: 'belt', hp: def.hp * bundle, max: def.hp * bundle, bundle: bundle, emitAcc: 0, src: 'auto', wob: 0 });
+    }
+    // 벨트 위 이동 (앞 물건에 막히면 멈춤)
+    for (var i = 0; i < belt.length; i++) {
+      var it = belt[i];
+      var stopX = i === 0 ? bx : belt[i - 1].x - 34;
+      it.x = Math.min(stopX, it.x + 110 * dt);
+      it.y = L.beltY - it.def.h * it.sc / 2;
+    }
+    // 끝에 닿았고 입구에 자리가 있으면 퐁
+    var head = belt[0];
+    if (head && head.x >= bx - 0.5 && hopperCount() < CONFIG.hopper.autoMax) {
+      belt.shift();
+      head.st = 'fly'; head.t = 0; head.dur = 0.34;
+      head.x0 = head.x; head.y0 = head.y; head.r0 = 0; head.sc0 = head.sc;
+      flying.push(head);
+    }
+  }
 
   function tryInsert(it, how) {
     if (hopperCount() >= CONFIG.hopper.manualMax) {
@@ -162,7 +196,7 @@ var Game = (function () {
     var used = Math.min(before, amt);
     var mcfg = CONFIG.materials[cur.def.material];
     var size = Math.max(0.6, Math.min(5, (cur.def.w * cur.def.h) / (56 * 66)));
-    cur.emitAcc += mcfg.particles * size * used / cur.max;
+    cur.emitAcc += mcfg.particles * size * particleScale() * used / cur.max;
     var n = Math.floor(cur.emitAcc);
     if (n > 0) {
       cur.emitAcc -= n;
@@ -174,17 +208,24 @@ var Game = (function () {
     if (cur.hp <= 0) finish(cur);
   }
 
+  // 초당 여러 개가 갈릴 때는 파티클을 줄여서 화면·성능 유지
+  function particleScale() { return Math.max(0.25, Math.min(1, 2.5 / Math.max(0.01, finishRate()))); }
+  function finishRate() { return finishEma / 4; }
+  function incomeRate() { return earnEma / 4; }
+
   function finish(it) {
     hopper.shift();
     var d = it.def;
-    var reward = d.value * coinMult();
+    var reward = d.value * (it.bundle || 1) * coinMult();
+    earnEma += reward;
+    finishEma += 1;
     var st = S();
     st.coins += reward; st.totalEarned += reward; st.shredded++;
     var big = d.tier >= 3;
     FX.pop('+' + Fmt.num(reward), L.cx + (R() - 0.5) * 50, L.mouthY - 36, {
       size: 18 + d.tier * 5, big: big, color: d.tier >= 3 ? '#ffd43b' : '#fff3bf', max: 1 + d.tier * 0.15,
     });
-    FX.emit(d.material, L.cx, L.mouthY - 4, Items.colors(d), 6 + d.tier * 4, 'mouth');
+    FX.emit(d.material, L.cx, L.mouthY - 4, Items.colors(d), Math.round((6 + d.tier * 4) * particleScale()), 'mouth');
     Sfx.finish(d.material, d.tier, 0);
     Haptics.impact(d.tier >= 3 ? 'heavy' : 'light');
     if (d.tier >= 3) FX.shake(0.25 + d.tier * 0.1);
@@ -253,8 +294,12 @@ var Game = (function () {
       if (fl.t >= 1) landInHopper(fl);
     }
 
+    feederUpdate(dt);
     shredUpdate(dt);
     FX.update(dt);
+    // 최근 4초 기준 초당 수익 (지수 이동 평균)
+    var decay = Math.exp(-dt / 4);
+    earnEma *= decay; finishEma *= decay;
   }
 
   // ================================================================ 입력
@@ -340,6 +385,8 @@ var Game = (function () {
     for (var i = 0; i < shelf.length; i++) if (shelf[i].st !== 'drag') drawItem(shelf[i]);
     ctx.restore();
 
+    drawFeeder();
+
     // 파쇄통 + 쌓인 조각 + 파티클
     drawBinBack();
     FX.drawPile(ctx);
@@ -364,6 +411,7 @@ var Game = (function () {
       ctx.translate(it.x + shakeIt + jx, it.y + jy);
       if (h > 0) ctx.scale(0.82, 0.82);
       Items.drawSprite(ctx, it.def, k, 0, 0, it.sc);
+      if (it.bundle > 1) drawBadge(it.bundle, it.def.w * it.sc / 2 - 4, -it.def.h * it.sc / 2 + 4);
       ctx.restore();
     }
     ctx.restore();
@@ -387,7 +435,56 @@ var Game = (function () {
     if (lifted) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10; }
     ctx.scale(1 + sq, 1 - sq);
     Items.drawSprite(ctx, it.def, k, 0, 0, sc);
+    if (it.bundle > 1) drawBadge(it.bundle, it.def.w * sc / 2 - 2, -it.def.h * sc / 2 + 2);
     ctx.restore();
+  }
+
+  function drawBadge(n, x, y) {
+    var t = '×' + n;
+    ctx.font = '900 10px ' + Items.FONT;
+    var w = ctx.measureText(t).width + 8;
+    ctx.fillStyle = '#e03131'; Items.rr(ctx, x - w / 2, y - 7, w, 14, 7); ctx.fill();
+    Items.txt(ctx, t, x, y + 0.5, 10, '#fff', 900);
+  }
+
+  // ---------------------------------------------------------------- 자동 투입기
+  function drawFeeder() {
+    var lvF = Econ.lv(S(), 'feeder');
+    var x0 = 4, x1 = L.beltX1 + 4, top = L.feederTop, bot = L.beltY - 6;
+    if (lvF <= 0) {
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5;
+      Items.rr(ctx, x0, top, x1 - x0, L.beltY + 8 - top, 8); ctx.stroke(); ctx.setLineDash([]);
+      Items.txt(ctx, '자동', (x0 + x1) / 2, (top + L.beltY) / 2 - 7, 10, 'rgba(255,255,255,.35)', 800);
+      Items.txt(ctx, '투입기', (x0 + x1) / 2, (top + L.beltY) / 2 + 7, 10, 'rgba(255,255,255,.35)', 800);
+      return;
+    }
+    // 본체
+    var g = ctx.createLinearGradient(0, top, 0, bot);
+    g.addColorStop(0, '#4dabf7'); g.addColorStop(1, '#1971c2');
+    ctx.fillStyle = g; Items.rr(ctx, x0, top, x1 - x0, bot - top, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x0 + 4, top + 4, x1 - x0 - 8, 3);
+    // 톱니
+    var gx = x0 + 16, gy = top + (bot - top) / 2 + 2;
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(gearRot);
+    ctx.fillStyle = '#d0ebff';
+    for (var i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-2, -9, 4, 5); }
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#1971c2'; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, 6.3); ctx.fill();
+    ctx.restore();
+    Items.txt(ctx, 'Lv.' + lvF, x1 - 16, gy - 6, 9.5, '#fff', 900);
+    Items.txt(ctx, '투입기', x1 - 16, gy + 7, 7.5, '#d0ebff', 800);
+    // 벨트
+    var by = L.beltY;
+    ctx.fillStyle = '#212529'; Items.rr(ctx, L.beltX0, by, L.beltX1 - L.beltX0 + 6, 9, 4.5); ctx.fill();
+    ctx.strokeStyle = '#495057'; ctx.lineWidth = 1.5;
+    var off = (beltPhase * 110) % 10;
+    ctx.save(); ctx.beginPath(); ctx.rect(L.beltX0, by, L.beltX1 - L.beltX0 + 6, 9); ctx.clip();
+    for (var bx = L.beltX0 - 10 + off; bx < L.beltX1 + 6; bx += 10) { ctx.beginPath(); ctx.moveTo(bx, by + 1); ctx.lineTo(bx - 3, by + 8); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = '#adb5bd';
+    ctx.beginPath(); ctx.arc(L.beltX1 + 1, by + 4.5, 3, 0, 6.3); ctx.fill();
+    // 벨트 위 물건
+    for (var j = belt.length - 1; j >= 0; j--) drawItem(belt[j]);
   }
 
   // ---------------------------------------------------------------- 배경 (캐시)
@@ -575,11 +672,15 @@ var Game = (function () {
         Sfx.fanfare(); FX.shake(0.3);
       }
     }
+    if (id === 'feeder') {
+      FX.pop(Econ.lv(S(), 'feeder') === n ? '자동 투입기 가동!' : '투입 속도 UP!', 40, L.feederTop - 10, { size: 14, color: '#a5d8ff' });
+    }
     emit('buy', id, n);
   }
 
   return {
     init: init, update: update, render: render, resize: resize, on: on, toast: toast, onBuy: onBuy,
+    incomeRate: incomeRate,
     get layout() { return L; },
     debug: { shelf: shelf, hopper: hopper },
   };

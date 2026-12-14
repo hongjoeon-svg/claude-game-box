@@ -9,7 +9,7 @@ var State = (function () {
       coins: 0,
       totalEarned: 0,     // 이번 회사에서 번 총 코인
       shredded: 0,        // 갈아버린 물건 수
-      up: { blade: 0 },   // 업그레이드 레벨
+      up: { blade: 0, feeder: 0, overtime: 0 },   // 업그레이드 레벨
       settings: { sound: true, vibe: true },
       lastSeen: Date.now(),
     };

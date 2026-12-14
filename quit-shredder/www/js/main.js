@@ -18,18 +18,42 @@
     requestAnimationFrame(frame);
   }
 
-  function onHide() { State.save(); }
-  function onShow() { last = 0; }
+  var hiddenAt = 0;
+  function onHide() { hiddenAt = Date.now(); State.save(); }
+  function onShow() {
+    last = 0;
+    if (hiddenAt) { checkOffline((Date.now() - hiddenAt) / 1000); hiddenAt = 0; }
+  }
+
+  // 오프라인(방치) 수익: 꺼둔 시간만큼 자동 투입기 수익을 한 번에 지급
+  function checkOffline(elapsed) {
+    if (!(elapsed >= CONFIG.offline.minSeconds)) return;
+    var st = State.data;
+    var res = Econ.offline(st, elapsed);
+    if (res.coins < 1) return;
+    // 팝업을 닫기 전에 앱을 꺼도 날아가지 않게 먼저 지급해 둠 (광고 2배는 추가분만 더 줌)
+    st.coins += res.coins; st.totalEarned += res.coins;
+    State.save();
+    UI.showOffline(res, function (mult) {
+      var extra = res.coins * (mult - 1);
+      st.coins += extra; st.totalEarned += extra;
+      Sfx.buy(); Haptics.success();
+      Game.toast('+' + Fmt.num(res.coins * mult) + ' 코인 받았어요');
+      State.save();
+    });
+  }
 
   function hookLifecycle() {
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') onHide(); else onShow();
     });
-    window.addEventListener('pagehide', onHide);
+    window.addEventListener('pagehide', function () { State.save(); });
     // iOS 앱(Capacitor): npm i @capacitor/app 하면 사용됨
     var C = window.Capacitor;
     if (C && C.Plugins && C.Plugins.App && C.Plugins.App.addListener) {
-      C.Plugins.App.addListener('appStateChange', function (s) { if (s.isActive) onShow(); else onHide(); });
+      C.Plugins.App.addListener('appStateChange', function (s) {
+        if (s.isActive) { if (hiddenAt) onShow(); } else if (!hiddenAt) onHide();
+      });
     }
   }
 
@@ -39,6 +63,7 @@
     UI.init();
     UI.applySettings();
     hookLifecycle();
+    if (State.loadedFromSave) checkOffline((Date.now() - State.data.lastSeen) / 1000);
     // 첫 터치에서 오디오 잠금 해제 (iOS)
     var unlock = function () { Sfx.unlock(); };
     window.addEventListener('pointerdown', unlock, { passive: true });

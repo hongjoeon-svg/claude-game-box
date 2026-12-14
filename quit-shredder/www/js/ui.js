@@ -26,10 +26,19 @@ var UI = (function () {
     { id: 'blade', icon: 'blade',
       effect: function (st, n) { return '초당 파쇄량 <b>' + Fmt.num(Econ.dps(st)) + '</b> → <b>' + Fmt.num(Econ.dps(withLv(st, 'blade', n))) + '</b>'; } },
     { id: 'mouth', icon: 'mouth', locked: '4단계에서 열려요', name: '입구 크기', desc: '더 큰 물건을 넣을 수 있어요' },
-    { id: 'feeder', icon: 'feeder', locked: '3단계에서 열려요', name: '자동 투입기', desc: '가만히 있어도 알아서 갈아요' },
+    { id: 'feeder', icon: 'feeder',
+      effect: function (st, n) {
+        var a = Econ.feederRate(st), b = Econ.feederRate(withLv(st, 'feeder', n));
+        return '초당 <b>' + rate(a) + '개</b> → <b>' + rate(b) + '개</b> 자동 투입';
+      } },
     { id: 'combo', icon: 'combo', locked: '4단계에서 열려요', name: '콤보', desc: '연속으로 넣으면 보상 배수 증가' },
-    { id: 'overtime', icon: 'overtime', locked: '3단계에서 열려요', name: '퇴근 보너스', desc: '앱을 꺼도 더 오래 벌어요' },
+    { id: 'overtime', icon: 'overtime',
+      effect: function (st, n) {
+        return '방치 수익 최대 <b>' + Fmt.time(Econ.offlineCapSec(st)) + '</b> → <b>' + Fmt.time(Econ.offlineCapSec(withLv(st, 'overtime', n))) + '</b>';
+      } },
   ];
+
+  function rate(x) { return x < 10 ? (Math.round(x * 100) / 100).toString() : Fmt.num(x); }
 
   function withLv(st, id, add) {
     var up = {}; Object.keys(st.up).forEach(function (k) { up[k] = st.up[k]; });
@@ -223,6 +232,18 @@ var UI = (function () {
     });
   }
 
+  // 자리 비운 동안 번 코인 팝업
+  function showOffline(res, onClaim) {
+    var msg = '<p>자리 비운 <b>' + Fmt.time(res.sec) + '</b> 동안<br>자동 투입기가 열심히 갈았어요</p>' +
+      '<div class="big">' + ICON.coin + Fmt.num(res.coins) + '</div>' +
+      (res.capped ? '<p class="small">최대 ' + Fmt.time(res.cap) + '까지만 쌓여요 · <b>퇴근 보너스</b>로 늘릴 수 있어요</p>' : '');
+    modal({
+      title: '다녀오셨어요?',
+      html: msg,
+      buttons: [{ text: '받기', cls: 'primary', onClick: function () { onClaim(1); } }],
+    });
+  }
+
   function applySettings() {
     Sfx.setEnabled(State.data.settings.sound);
     Haptics.setEnabled(State.data.settings.vibe);
@@ -237,7 +258,9 @@ var UI = (function () {
       el.coins.textContent = c;
       el.coins.classList.remove('bump'); void el.coins.offsetWidth; el.coins.classList.add('bump');
     }
-    var sub = '초당 파쇄량 ' + Fmt.num(Econ.dps(st)) + ' · 갈아버린 물건 ' + Fmt.num(st.shredded) + '개';
+    var inc = Game.incomeRate();
+    var sub = inc > 0.05 ? '초당 ' + (inc < 10 ? rate(inc) : Fmt.num(inc)) + ' 코인 · 갈아버린 물건 ' + Fmt.num(st.shredded) + '개'
+      : '갈아버린 물건 ' + Fmt.num(st.shredded) + '개';
     if (sub !== shown.sub) { shown.sub = sub; el.sub.textContent = sub; }
 
     refreshT -= dt;
@@ -250,7 +273,7 @@ var UI = (function () {
   }
 
   return {
-    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet,
+    init: init, update: update, modal: modal, closeModal: closeModal, closeSheet: closeSheet, showOffline: showOffline,
     applySettings: applySettings, ICON: ICON,
   };
 })();

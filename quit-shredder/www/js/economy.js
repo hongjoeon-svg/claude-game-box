@@ -51,9 +51,57 @@ var Econ = (function () {
   // 코인 배수 (나중 단계에서 환생·결제 배수가 붙음)
   function coinMult(st) { return 1; }
 
+  // 자동 투입기: 초당 투입 개수
+  function feederRate(st) { return U('feeder').ratePerLevel * lv(st, 'feeder'); }
+
+  // 지금 해금된 최고 티어
+  function unlockedTier(st) { return 1; }
+
+  // 선반/투입기에 나오는 물건 확률표 [{def, p}]
+  function spawnTable(st) {
+    var top = unlockedTier(st);
+    var list = C.items.filter(function (d) { return d.tier <= top && !d.boss; });
+    var tot = 0;
+    var rows = list.map(function (d) {
+      var w = d.weight * Math.pow(C.spawn.tierWeightDecay || 0.35, top - d.tier);
+      tot += w;
+      return { def: d, w: w };
+    });
+    rows.forEach(function (r) { r.p = r.w / tot; });
+    return rows;
+  }
+
+  function avgItem(st) {
+    var hp = 0, value = 0;
+    spawnTable(st).forEach(function (r) { hp += r.p * r.def.hp; value += r.p * r.def.value; });
+    return { hp: hp, value: value };
+  }
+
+  // 자동 투입기만으로 버는 초당 코인 (칼날이 못 따라가면 칼날 속도가 한계)
+  function idleRate(st) {
+    var f = feederRate(st);
+    if (f <= 0) return 0;
+    var a = avgItem(st);
+    var perSec = Math.min(f, dps(st) / a.hp);
+    return perSec * a.value * coinMult(st);
+  }
+
+  function offlineCapSec(st) {
+    var o = U('overtime');
+    return (o.baseHours + o.hoursPerLevel * lv(st, 'overtime')) * 3600;
+  }
+
+  // 오프라인 수익 계산
+  function offline(st, elapsedSec) {
+    var cap = offlineCapSec(st);
+    var used = Math.min(Math.max(0, elapsedSec), cap);
+    return { sec: used, capped: elapsedSec > cap, cap: cap, coins: idleRate(st) * C.offline.efficiency * used };
+  }
+
   return {
     cost: cost, bulkCost: bulkCost, affordable: affordable, maxLevel: maxLevel, lv: lv,
-    dps: dps, coinMult: coinMult,
+    dps: dps, coinMult: coinMult, feederRate: feederRate, unlockedTier: unlockedTier,
+    spawnTable: spawnTable, avgItem: avgItem, idleRate: idleRate, offlineCapSec: offlineCapSec, offline: offline,
   };
 })();
 
