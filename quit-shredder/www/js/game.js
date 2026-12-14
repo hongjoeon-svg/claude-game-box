@@ -18,8 +18,8 @@ var Game = (function () {
 
   // ================================================================ 수치 (economy)
   function S() { return State.data; }
-  function dps() { return CONFIG.blade.baseDps; }
-  function coinMult() { return 1; }
+  function dps() { return Econ.dps(S()); }
+  function coinMult() { return Econ.coinMult(S()); }
   function mouthW() { return 132; }
   function unlockedItems() { return CONFIG.items.filter(function (d) { return d.tier === 1; }); }
 
@@ -504,7 +504,7 @@ var Game = (function () {
     ctx.fillStyle = blink; ctx.shadowColor = blink; ctx.shadowBlur = 8;
     ctx.beginPath(); ctx.arc(x + w - 18, y + 16, 4, 0, 6.3); ctx.fill();
     ctx.shadowBlur = 0;
-    Items.txt(ctx, '퇴사각 X-1', x + w - 44, y + h - 26, 8, 'rgba(255,255,255,.55)', 800);
+    Items.txt(ctx, '퇴사각 X-' + (Econ.lv(S(), 'blade') + 1), x + w - 44, y + h - 26, 8, 'rgba(255,255,255,.55)', 800);
   }
 
   function drawLid(jx, working) {
@@ -521,7 +521,9 @@ var Game = (function () {
     ctx.fillStyle = '#0b0c10'; Items.rr(ctx, sx, L.mouthY - 3, mw, 7, 3); ctx.fill();
     ctx.save();
     ctx.beginPath(); ctx.rect(sx + 2, L.mouthY - 3, mw - 4, 7); ctx.clip();
-    ctx.fillStyle = working ? '#ced4da' : '#868e96';
+    var grade = Math.floor(Econ.lv(S(), 'blade') / CONFIG.upgrades.blade.milestoneEvery);
+    var teeth = ['#ced4da', '#74c0fc', '#ffd43b', '#ff8787', '#b197fc'][grade % 5];
+    ctx.fillStyle = working ? teeth : '#868e96';
     var off = (bladePhase * 7) % 9;
     for (var tx = sx - 9 + off; tx < sx + mw; tx += 9) ctx.fillRect(tx, L.mouthY - 1, 4, 3);
     ctx.restore();
@@ -562,8 +564,22 @@ var Game = (function () {
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1400);
   }
 
+  // 업그레이드를 샀을 때 화면 반응
+  function onBuy(id, n) {
+    if (id === 'blade') {
+      FX.emit('metal', L.cx, L.mouthY - 4, ['#fff3bf'], 10, 'mouth');
+      FX.pop('칼날 강화!', L.cx, L.mouthY - 60, { size: 16, color: '#a5d8ff' });
+      var b = CONFIG.upgrades.blade, lvNow = Econ.lv(S(), 'blade');
+      if (Math.floor(lvNow / b.milestoneEvery) > Math.floor((lvNow - n) / b.milestoneEvery)) {
+        FX.pop('숫돌 갈기! 파쇄량 ×' + b.milestoneMult, L.cx, L.mouthY - 90, { size: 20, color: '#ffd43b', max: 1.8 });
+        Sfx.fanfare(); FX.shake(0.3);
+      }
+    }
+    emit('buy', id, n);
+  }
+
   return {
-    init: init, update: update, render: render, resize: resize, on: on, toast: toast,
+    init: init, update: update, render: render, resize: resize, on: on, toast: toast, onBuy: onBuy,
     get layout() { return L; },
     debug: { shelf: shelf, hopper: hopper },
   };

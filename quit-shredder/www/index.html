@@ -21,16 +21,31 @@
     <div id="subline">갈아버린 물건 0개</div>
   </header>
 
+  <p id="hint" class="hint">물건을 <b>탭</b>하거나 파쇄기로 <b>끌어다</b> 넣으세요<br>파쇄 중에 파쇄기를 탭하면 <b>꾹 밀어넣기</b></p>
+
   <nav id="bottombar">
-    <p class="hint">물건을 <b>탭</b>하거나 파쇄기로 <b>끌어다</b> 넣으세요 · 파쇄기를 탭하면 꾹 밀어넣기</p>
+    <button id="btnSettings" class="bb icon" aria-label="설정"></button>
+    <button id="btnShop" class="bb primary"><span class="i"></span>업그레이드<i class="dot"></i></button>
   </nav>
 
+  <div id="dim"></div>
+  <section id="sheet" aria-label="업그레이드">
+    <div class="sheet-head">
+      <h2>업그레이드</h2>
+      <div id="buyModes" class="modes"><button data-m="1" class="on">1개</button><button data-m="10">10개</button><button data-m="max">최대</button></div>
+      <button id="sheetClose" class="x" aria-label="닫기">✕</button>
+    </div>
+    <div id="shopList" class="sheet-body"></div>
+  </section>
+
+  <div id="modal"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="rotate">화면을 세로로 돌려주세요</div>
 </div>
 
 <script src="js/config.js"></script>
 <script src="js/format.js"></script>
+<script src="js/economy.js"></script>
 <script src="js/state.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/haptics.js"></script>

@@ -1,12 +1,66 @@
-/* 게임 진행 상태 */
+/* =========================================================================
+ * 게임 진행 상태 + 저장/불러오기 (localStorage)
+ * 자동저장: CONFIG.save.autoSaveSec 마다 + 구매 시 + 앱이 백그라운드로 갈 때
+ * ========================================================================= */
 var State = (function () {
   function fresh() {
     return {
+      v: 1,
       coins: 0,
       totalEarned: 0,     // 이번 회사에서 번 총 코인
       shredded: 0,        // 갈아버린 물건 수
+      up: { blade: 0 },   // 업그레이드 레벨
+      settings: { sound: true, vibe: true },
+      lastSeen: Date.now(),
     };
   }
-  var api = { data: fresh(), fresh: fresh };
+
+  // 저장본에 없는 새 항목은 기본값으로 채움 (버전이 올라가도 안 깨지게)
+  function merge(base, saved) {
+    if (!saved || typeof saved !== 'object') return base;
+    Object.keys(base).forEach(function (k) {
+      if (!(k in saved)) return;
+      var b = base[k], s = saved[k];
+      if (b && typeof b === 'object' && !Array.isArray(b)) base[k] = merge(b, s);
+      else if (typeof s === typeof b || b === null) base[k] = s;
+    });
+    Object.keys(saved).forEach(function (k) { if (!(k in base)) base[k] = saved[k]; });
+    return base;
+  }
+
+  var api = {
+    data: fresh(),
+    fresh: fresh,
+    loadedFromSave: false,
+
+    load: function () {
+      try {
+        var raw = localStorage.getItem(CONFIG.save.key);
+        if (raw) {
+          api.data = merge(fresh(), JSON.parse(raw));
+          api.loadedFromSave = true;
+        }
+      } catch (e) {
+        console.warn('저장 불러오기 실패', e);
+      }
+      return api.data;
+    },
+
+    save: function () {
+      try {
+        api.data.lastSeen = Date.now();
+        localStorage.setItem(CONFIG.save.key, JSON.stringify(api.data));
+      } catch (e) {
+        console.warn('저장 실패', e);
+      }
+    },
+
+    reset: function () {
+      var keep = api.data.settings;
+      api.data = fresh();
+      api.data.settings = keep;
+      api.save();
+    },
+  };
   return api;
 })();
