@@ -1,0 +1,26 @@
+{
+  "name": "quit-shredder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "퇴사각 파쇄기 — 회사 스트레스를 갈아버리는 방치형 게임 (HTML5 Canvas + Capacitor iOS)",
+  "scripts": {
+    "serve": "npx http-server www -p 8080 -c-1",
+    "sim": "node tools/simulate.js",
+    "sim:write": "node tools/simulate.js --write",
+    "ios:add": "npx cap add ios",
+    "ios:sync": "npx cap sync ios",
+    "ios:open": "npx cap open ios",
+    "ios:assets": "npx @capacitor/assets generate --ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/status-bar": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  }
+}
