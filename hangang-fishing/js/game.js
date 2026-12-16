@@ -9,13 +9,13 @@
 //  landing   : 물고기가 튀어오르는 연출
 //  caught    : 획득 카드
 //  retrieve  : 빈 바늘 회수 (실패 후)
+//  harbor    : 항구 (판매 · 장비 상점)
 
 HG.game = {
   state: 'ready',
   stateT: 0,
   t: 0,
   regionId: 'hangang',
-  session: { catches: [] },
   pressing: false,
   pressX: 0,
   pressY: 0,
@@ -29,6 +29,18 @@ HG.game = {
   timeScale: 1,
 
   init() {
+    HG.save.load();
+    this.setState('ready');
+  },
+
+  goHarbor() {
+    this.charging = false;
+    this.bob = null;
+    this.setState('harbor');
+    HG.harbor.enter();
+  },
+
+  leaveHarbor() {
     this.setState('ready');
   },
 
@@ -42,6 +54,12 @@ HG.game = {
     this.pressing = true;
     this.pressX = x;
     this.pressY = y;
+    // 화면 버튼이 먼저
+    const btn = HG.ui.hit(x, y);
+    if (btn) {
+      HG.ui.press(btn);
+      return;
+    }
     switch (this.state) {
       case 'ready':
         this.charging = true;
@@ -77,7 +95,7 @@ HG.game = {
   _cast() {
     const C = CONFIG.cast;
     const S = HG.scene;
-    const d = HG.U.clamp(HG.U.lerp(C.minDistance, 1, this.power) * CONFIG.rod.castRange, C.minDistance, 1);
+    const d = this.castDistance(this.power);
     // 누른 x 위치로 좌우 조준 (살짝만 반영)
     const aim = HG.U.clamp((this.pressX - S.L.W / 2) / (S.L.W / 2), -1, 1) * 0.7;
     this.bob = {
@@ -88,6 +106,12 @@ HG.game = {
     this._placeBob();
     this.setState('casting');
     HG.haptics.impact('LIGHT');
+  },
+
+  // 파워(0~1) → 던지는 거리 d
+  castDistance(power) {
+    const C = CONFIG.cast;
+    return HG.U.clamp(HG.U.lerp(C.minDistance, 1, power) * HG.player.rod().castRange, C.minDistance, 1);
   },
 
   _placeBob() {
@@ -160,7 +184,10 @@ HG.game = {
       x0: this.bob.x, y0: this.bob.y,
       x1: S.L.W / 2, y1: S.L.H * 0.4,
     };
-    this.session.catches.push({ id: f.id, kg: f.kg, at: Date.now() });
+    const rec = HG.player.addCatch(f);
+    f.isFirst = rec.isFirst;
+    f.isBest = rec.isBest && !rec.isFirst;
+    f.price = HG.player.price(f);
     this.setState('landing');
     HG.fx.splash(this.bob.x, this.bob.y, 24, 1.3);
     HG.fx.shake(CONFIG.fx.shakeOnCatch);
@@ -180,6 +207,7 @@ HG.game = {
     this.t += dt;
     this.stateT += dt;
     HG.fx.update(dt);
+    HG.ui.update(dt);
 
     switch (this.state) {
       case 'ready':
@@ -233,6 +261,10 @@ HG.game = {
         this._updateReel(dt);
         break;
 
+      case 'harbor':
+        HG.harbor.update(dt);
+        break;
+
       case 'landing':
         if (this.stateT >= 0.9) {
           this.setState('caught');
@@ -259,7 +291,7 @@ HG.game = {
 
   _updateReel(dt) {
     const R = CONFIG.reel;
-    const rod = CONFIG.rod;
+    const rod = HG.player.rod();
     const r = this.reel;
     const sp = this.fish.sp;
     const U = HG.U;
@@ -367,6 +399,14 @@ HG.game = {
     const L = S.L;
     const U = HG.U;
     const t = this.t;
+    HG.ui.begin();
+
+    if (this.state === 'harbor') {
+      HG.harbor.draw(ctx, this);
+      HG.fx.drawTop(ctx);
+      HG.hud.draw(ctx, this);
+      return;
+    }
 
     S.drawBackground(ctx, t);
     HG.fx.drawWater(ctx);
@@ -431,6 +471,7 @@ HG.game = {
     S.drawPier(ctx, t, tip, {
       bend,
       lean: this.charging ? -this.power : 0,
+      cooler: (c, x, y) => HG.hud.coolerLabel(c, x, y, this),
     });
 
     HG.fx.drawTop(ctx);

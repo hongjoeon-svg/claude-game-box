@@ -16,11 +16,40 @@ window.CONFIG = {
     maxMeters: 40,        // d = 1일 때 표시되는 거리(m)
   },
 
-  // ── 낚싯대 (2단계에서 업그레이드로 올라갈 값의 기본치) ─────────
-  rod: {
-    castRange: 1.0,       // 최대 사거리 배수 (1 = 화면 끝 근처까지)
-    tensionLimit: 1.0,    // 텐션 내구도 배수 (클수록 줄이 덜 끊김)
-    reelSpeed: 6.5,       // 감기 속도 (m/초)
+  // ── 낚싯대 업그레이드 ─────────────────────────────────────
+  // values[레벨] = 그 레벨의 수치 (0레벨 = 처음 상태)
+  // costs[레벨] = 그 레벨에서 다음 레벨로 올리는 가격 (코인)
+  upgrades: {
+    castRange: {
+      name: '낚싯대 · 비거리',
+      icon: '🎯',
+      desc: '더 멀리 던지면 크고 귀한 물고기가 와요',
+      values: [0.65, 0.75, 0.85, 0.93, 1.0],   // 최대 사거리 배수 (1 = 화면 끝 근처)
+      costs: [120, 350, 800, 1800],
+      fmt: (v) => Math.round(v * 40) + 'm',     // 화면 표시용 (cast.maxMeters와 맞춤)
+    },
+    tensionLimit: {
+      name: '낚싯줄 · 내구도',
+      icon: '🧵',
+      desc: '텐션이 천천히 차올라 줄이 덜 끊겨요',
+      values: [1.0, 1.15, 1.3, 1.5, 1.75],      // 텐션 상승량을 이 값으로 나눔
+      costs: [100, 300, 700, 1600],
+      fmt: (v) => '×' + v.toFixed(2),
+    },
+    reelSpeed: {
+      name: '릴 · 감기 속도',
+      icon: '⚙️',
+      desc: '물고기를 더 빨리 끌어와요',
+      values: [5.5, 6.3, 7.1, 8.0, 9.0],        // 감기 속도 (m/초)
+      costs: [100, 300, 700, 1600],
+      fmt: (v) => v.toFixed(1) + 'm/s',
+    },
+  },
+
+  // ── 경제 ────────────────────────────────────────────────
+  economy: {
+    startCoins: 0,        // 처음 시작 코인
+    // 물고기 판매가 = basePrice + pricePerKg × 무게 (물고기 설정 참고), 반올림
   },
 
   // ── 입질 ────────────────────────────────────────────────
@@ -67,7 +96,7 @@ window.CONFIG = {
   // struggleEvery: 저항 사이 간격 [최소, 최대]
   // struggleDur: 저항 지속 시간 [최소, 최대]
   // biteWindowMul: 입질 탭 제한시간 배수 (작을수록 빨리 탭해야 함)
-  // basePrice / pricePerKg: 2단계 판매 가격용 (지금은 표시만)
+  // basePrice / pricePerKg: 판매가 = basePrice + pricePerKg × kg
   fish: {
     bungeo: {
       name: '붕어',

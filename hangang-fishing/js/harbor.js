@@ -1,0 +1,435 @@
+// 항구 화면: 물고기 판매 + 장비 업그레이드 상점
+HG.harbor = {
+  tab: 'sell', // 'sell' | 'shop'
+  line: '',
+  lineT: 0,
+  coinFly: [],
+  flash: null, // { key, t } 업그레이드 반짝
+
+  LINES: {
+    hello: ['어서 와~ 오늘 좀 잡았어?', '한강 수산 문 열었습니다~', '물 좋은 놈으로 가져왔지?'],
+    empty: ['빈손이네? 낚시부터 하고 와~', '아이스박스가 텅텅 비었구먼.'],
+    sell: ['싱싱하네! 또 와~', '오케이, 계산 끝!', '이 정도면 오늘 장사 했다!'],
+    rare: ['오~ 쏘가리! 귀한 놈이네!', '이야, 쏘가리를 다 잡아오고!'],
+    big: ['와 이거 월척이네!', '이 덩치 봐라, 팔 아프겠다!'],
+    buy: ['좋은 선택이야!', '이걸로 대물 한번 노려봐~', '장비빨도 실력이지!'],
+    poor: ['코인이 좀 모자라는데…', '외상은 안 돼~'],
+  },
+
+  enter() {
+    this.tab = 'sell';
+    this.coinFly.length = 0;
+    this.say(HG.player.d.basket.length ? 'hello' : 'empty');
+  },
+
+  say(kind) {
+    this.line = HG.U.pick(this.LINES[kind]);
+    this.lineT = 0;
+  },
+
+  update(dt) {
+    this.lineT += dt;
+    for (const c of this.coinFly) c.t += dt;
+    this.coinFly = this.coinFly.filter((c) => c.t < c.delay + 0.7);
+    if (this.flash) {
+      this.flash.t += dt;
+      if (this.flash.t > 0.8) this.flash = null;
+    }
+  },
+
+  layout() {
+    const L = HG.scene.L;
+    const aTop = L.safeTop + 58;
+    const goY = L.H - L.safeBottom - 78;
+    return {
+      aTop,
+      counterY: aTop + 152,
+      pTop: aTop + 170,
+      pBottom: goY - 14,
+      goY,
+      px: 14,
+      pw: L.W - 28,
+    };
+  },
+
+  // ── 행동 ──
+  sell() {
+    const d = HG.player.d;
+    if (!d.basket.length) { this.say('empty'); return; }
+    const hasRare = d.basket.some((f) => CONFIG.fish[f.id].grade === '희귀');
+    const hasBig = d.basket.some((f) => f.kg >= CONFIG.fish[f.id].weight[1] * 0.85);
+    const n = d.basket.length;
+    const total = HG.player.sellAll();
+    this.say(hasRare ? 'rare' : hasBig ? 'big' : 'sell');
+    const lay = this.layout();
+    const L = HG.scene.L;
+    for (let i = 0; i < Math.min(14, 4 + n * 2); i++) {
+      this.coinFly.push({
+        x: L.W / 2 + HG.U.rand(-60, 60), y: lay.pBottom - 40 + HG.U.rand(-10, 10),
+        t: 0, delay: i * 0.05,
+      });
+    }
+    HG.fx.pop(`+${total.toLocaleString()} 코인`, L.W / 2, lay.pBottom - 90, 'big');
+    HG.haptics.notify('SUCCESS');
+  },
+
+  buy(key) {
+    if (HG.player.buyUpgrade(key)) {
+      this.say('buy');
+      this.flash = { key, t: 0 };
+      HG.haptics.notify('SUCCESS');
+    } else {
+      this.say('poor');
+    }
+  },
+
+  // ── 그리기 ──
+  draw(ctx, g) {
+    const L = HG.scene.L, U = HG.U;
+    const lay = this.layout();
+    this._background(ctx, g, lay);
+    this._stall(ctx, g, lay);
+
+    // 패널
+    U.roundRect(ctx, lay.px, lay.pTop, lay.pw, lay.pBottom - lay.pTop, 22);
+    ctx.fillStyle = '#fff8ea';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.stroke();
+
+    // 탭
+    const tw = (lay.pw - 36) / 2;
+    const ty = lay.pTop + 12;
+    const basketN = HG.player.d.basket.length;
+    HG.ui.button(ctx, 'tab-sell', lay.px + 12, ty, tw, 40, {
+      label: `🐟 판매${basketN ? ` (${basketN})` : ''}`, size: 16,
+      color: this.tab === 'sell' ? '#2f7fd6' : '#c9d3dd',
+      textColor: this.tab === 'sell' ? '#fff' : '#3b4a5a',
+      onTap: () => { this.tab = 'sell'; },
+    });
+    HG.ui.button(ctx, 'tab-shop', lay.px + 24 + tw, ty, tw, 40, {
+      label: '🛠 장비', size: 16,
+      color: this.tab === 'shop' ? '#2f7fd6' : '#c9d3dd',
+      textColor: this.tab === 'shop' ? '#fff' : '#3b4a5a',
+      onTap: () => { this.tab = 'shop'; },
+    });
+
+    const cTop = ty + 56;
+    if (this.tab === 'sell') this._sellTab(ctx, g, lay, cTop);
+    else this._shopTab(ctx, g, lay, cTop);
+
+    // 낚시하러 가기
+    HG.ui.button(ctx, 'go-fish', 24, lay.goY, L.W - 48, 58, {
+      label: '🎣 낚시하러 가기', size: 20, color: '#22a86b',
+      onTap: () => g.leaveHarbor(),
+    });
+
+    // 날아가는 코인
+    const target = HG.hud.coinPillCenter();
+    for (const c of this.coinFly) {
+      const k = U.clamp((c.t - c.delay) / 0.6, 0, 1);
+      if (k <= 0) continue;
+      const e = k * k;
+      const x = U.lerp(c.x, target.x, e);
+      const y = U.lerp(c.y, target.y, e) - Math.sin(k * Math.PI) * 60;
+      this._coin(ctx, x, y, 9);
+    }
+  },
+
+  _coin(ctx, x, y, r) {
+    const U = HG.U;
+    ctx.fillStyle = '#f5b819';
+    ctx.strokeStyle = '#8a5a00';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, U.TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe680';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.4, 0, U.TAU);
+    ctx.fill();
+  },
+
+  _background(ctx, g, lay) {
+    const L = HG.scene.L;
+    const sky = ctx.createLinearGradient(0, 0, 0, lay.counterY);
+    sky.addColorStop(0, '#ffb877');
+    sky.addColorStop(1, '#ffe2b8');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, L.W, L.H);
+    // 물 (뒤쪽)
+    const wy = lay.aTop + 40;
+    const water = ctx.createLinearGradient(0, wy, 0, L.H);
+    water.addColorStop(0, '#5e9fbf');
+    water.addColorStop(1, '#2d6b90');
+    ctx.fillStyle = water;
+    ctx.fillRect(0, wy, L.W, L.H - wy);
+    // 부두 바닥
+    ctx.fillStyle = '#a7a39a';
+    ctx.fillRect(0, lay.counterY - 10, L.W, L.H - lay.counterY + 10);
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 2;
+    for (let x = -20; x < L.W; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, lay.counterY - 10);
+      ctx.lineTo(x + 30, L.H);
+      ctx.stroke();
+    }
+    // 정박한 작은 배
+    const bx = L.W - 70, by = wy + 30 + Math.sin(g.t * 1.5) * 2;
+    ctx.fillStyle = '#f4f4f4';
+    ctx.beginPath();
+    ctx.moveTo(bx - 50, by);
+    ctx.lineTo(bx + 50, by);
+    ctx.lineTo(bx + 36, by + 18);
+    ctx.lineTo(bx - 40, by + 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d94c3a';
+    ctx.fillRect(bx - 46, by + 2, 92, 4);
+    ctx.fillStyle = '#e9eef2';
+    ctx.fillRect(bx - 18, by - 16, 26, 16);
+  },
+
+  _stall(ctx, g, lay) {
+    const L = HG.scene.L, U = HG.U;
+    const sx = 26, sw = L.W - 52, aTop = lay.aTop;
+
+    // 기둥
+    ctx.fillStyle = '#6b4a2b';
+    ctx.fillRect(sx + 8, aTop + 20, 8, lay.counterY - aTop - 20);
+    ctx.fillRect(sx + sw - 16, aTop + 20, 8, lay.counterY - aTop - 20);
+
+    // 상인
+    const mx = sx + 82, my = aTop + 80 + Math.sin(g.t * 2) * 1.5;
+    ctx.fillStyle = '#3d7fc4'; // 앞치마 셔츠
+    U.roundRect(ctx, mx - 30, my + 16, 60, 50, 14);
+    ctx.fill();
+    ctx.fillStyle = '#f0c9a0';
+    ctx.beginPath();
+    ctx.arc(mx, my, 24, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a1a';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // 머리띠
+    ctx.fillStyle = '#e8473c';
+    ctx.fillRect(mx - 24, my - 16, 48, 7);
+    // 눈/입 (웃는 얼굴)
+    ctx.strokeStyle = '#2a1a10';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(mx - 8, my + 1, 4, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.moveTo(mx + 12, my + 1);
+    ctx.arc(mx + 8, my + 1, 4, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx, my + 8, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,110,120,0.4)';
+    ctx.beginPath();
+    ctx.arc(mx - 15, my + 9, 4, 0, U.TAU);
+    ctx.arc(mx + 15, my + 9, 4, 0, U.TAU);
+    ctx.fill();
+
+    // 차양 (줄무늬)
+    const ah = 34;
+    ctx.save();
+    U.roundRect(ctx, sx, aTop, sw, ah, 8);
+    ctx.clip();
+    for (let i = 0, x = sx; x < sx + sw; x += 26, i++) {
+      ctx.fillStyle = i % 2 ? '#fff' : '#e8473c';
+      ctx.fillRect(x, aTop, 26, ah);
+    }
+    ctx.restore();
+    // 차양 물결 끝
+    for (let i = 0, x = sx; x < sx + sw - 1; x += 26, i++) {
+      ctx.fillStyle = i % 2 ? '#fff' : '#e8473c';
+      ctx.beginPath();
+      ctx.arc(x + 13, aTop + ah, 13, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.lineWidth = 2.5;
+    U.roundRect(ctx, sx, aTop, sw, ah, 8);
+    ctx.stroke();
+
+    // 간판
+    U.roundRect(ctx, L.W / 2 - 70, aTop - 30, 140, 34, 10);
+    ctx.fillStyle = '#2f4a68';
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = U.font(18, 900);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText('한강 수산', L.W / 2, aTop - 12);
+
+    // 진열대 (얼음 + 물고기 장식)
+    const cy = lay.counterY;
+    ctx.fillStyle = '#8a5c33';
+    U.roundRect(ctx, sx, cy - 34, sw, 40, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.stroke();
+    ctx.fillStyle = '#dff3ff';
+    U.roundRect(ctx, sx + 10, cy - 44, sw - 20, 16, 6);
+    ctx.fill();
+    const deco = ['bungeo', 'ingeo', 'bungeo'];
+    deco.forEach((id, i) => {
+      HG.fish.draw(ctx, CONFIG.fish[id], sx + sw - 150 + i * 50, cy - 46, { len: 46, rot: 0.1 * (i - 1), face: 'sad' });
+    });
+
+    // 말풍선
+    if (this.line) {
+      const k = U.clamp(this.lineT / 0.2, 0, 1);
+      const bx = mx + 40, by = aTop + 50;
+      ctx.font = U.font(15, 800);
+      const w = Math.min(L.W - bx - 16, ctx.measureText(this.line).width + 26);
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(U.easeOutBack(k), U.easeOutBack(k));
+      U.roundRect(ctx, 0, -18, w, 36, 14);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#1d2a3a';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, 4);
+      ctx.lineTo(-12, 14);
+      ctx.lineTo(4, 12);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1d2a3a';
+      ctx.textAlign = 'left';
+      ctx.fillText(this.line, 13, 1, w - 22);
+      ctx.restore();
+    }
+  },
+
+  _sellTab(ctx, g, lay, top) {
+    const U = HG.U, L = HG.scene.L;
+    const P = HG.player;
+    const basket = P.d.basket;
+    const px = lay.px + 12, pw = lay.pw - 24;
+    const sellY = lay.pBottom - 70;
+
+    // 종별로 묶기
+    const groups = {};
+    for (const f of basket) {
+      const gr = groups[f.id] || (groups[f.id] = { id: f.id, n: 0, kg: 0, coins: 0 });
+      gr.n++;
+      gr.kg += f.kg;
+      gr.coins += P.price(f);
+    }
+    const list = Object.values(groups).sort((a, b) => b.coins - a.coins);
+
+    ctx.textBaseline = 'middle';
+    if (!list.length) {
+      ctx.textAlign = 'center';
+      ctx.font = U.font(17, 800);
+      ctx.fillStyle = '#7b8794';
+      ctx.fillText('아이스박스가 비었어요', L.W / 2, (top + sellY) / 2 - 12);
+      ctx.font = U.font(14, 700);
+      ctx.fillText('낚시하러 가서 물고기를 잡아오세요!', L.W / 2, (top + sellY) / 2 + 14);
+    }
+    const rowH = Math.min(58, (sellY - top - 8) / Math.max(1, list.length));
+    list.forEach((gr, i) => {
+      const y = top + i * rowH;
+      const sp = CONFIG.fish[gr.id];
+      U.roundRect(ctx, px, y, pw, rowH - 6, 12);
+      ctx.fillStyle = i % 2 ? '#fdf0d8' : '#fbe7c4';
+      ctx.fill();
+      HG.fish.draw(ctx, sp, px + 34, y + (rowH - 6) / 2, { len: Math.min(52, rowH), face: 'sad' });
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1d2a3a';
+      ctx.font = U.font(16, 900);
+      ctx.fillText(`${sp.name} ×${gr.n}`, px + 70, y + (rowH - 6) / 2 - 8);
+      ctx.font = U.font(12, 700);
+      ctx.fillStyle = '#6b7280';
+      ctx.fillText(`${gr.kg.toFixed(2)}kg · ${sp.grade}`, px + 70, y + (rowH - 6) / 2 + 11);
+      ctx.textAlign = 'right';
+      ctx.font = U.font(17, 900);
+      ctx.fillStyle = '#b45309';
+      ctx.fillText(`🪙 ${gr.coins.toLocaleString()}`, px + pw - 12, y + (rowH - 6) / 2);
+    });
+
+    const total = P.basketTotal();
+    HG.ui.button(ctx, 'sell-all', px, sellY, pw, 58, {
+      label: total ? `전부 팔기  🪙 +${total.toLocaleString()}` : '팔 물고기 없음',
+      size: 19, color: '#ff7a2f', disabled: !total,
+      onTap: () => this.sell(),
+    });
+  },
+
+  _shopTab(ctx, g, lay, top) {
+    const U = HG.U;
+    const P = HG.player;
+    const px = lay.px + 12, pw = lay.pw - 24;
+    const keys = Object.keys(CONFIG.upgrades);
+    const gap = 8;
+    const ch = Math.min(104, (lay.pBottom - 12 - top - gap * (keys.length - 1)) / keys.length);
+
+    keys.forEach((key, i) => {
+      const up = CONFIG.upgrades[key];
+      const lv = P.d.upgrades[key];
+      const max = up.values.length - 1;
+      const cost = P.nextCost(key);
+      const y = top + i * (ch + gap);
+      const flash = this.flash && this.flash.key === key ? 1 - this.flash.t / 0.8 : 0;
+
+      U.roundRect(ctx, px, y, pw, ch, 14);
+      ctx.fillStyle = '#fdf0d8';
+      ctx.fill();
+      if (flash > 0) {
+        ctx.fillStyle = `rgba(255,225,77,${flash * 0.8})`;
+        ctx.fill();
+      }
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(29,42,58,0.25)';
+      ctx.stroke();
+
+      const cy = y + ch / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = U.font(28, 400);
+      ctx.fillText(up.icon, px + 28, cy - 4);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1d2a3a';
+      ctx.font = U.font(15, 900);
+      ctx.fillText(up.name, px + 54, cy - ch * 0.26);
+      // 레벨 칸
+      for (let k = 0; k < max; k++) {
+        ctx.fillStyle = k < lv ? '#2f7fd6' : 'rgba(29,42,58,0.15)';
+        U.roundRect(ctx, px + 54 + k * 18, cy - 5, 14, 9, 3);
+        ctx.fill();
+      }
+      ctx.font = U.font(12, 700);
+      ctx.fillStyle = '#4b5563';
+      const now = up.fmt(up.values[lv]);
+      const next = lv < max ? ` → ${up.fmt(up.values[lv + 1])}` : ' (최대)';
+      ctx.fillText(now + next, px + 54 + max * 18 + 6, cy);
+      ctx.font = U.font(11, 600);
+      ctx.fillStyle = '#7b8794';
+      ctx.fillText(up.desc, px + 54, cy + ch * 0.27, pw - 54 - 102);
+
+      const bw = 92, bh = Math.min(48, ch - 22);
+      if (cost == null) {
+        HG.ui.button(ctx, 'up-' + key, px + pw - bw - 10, cy - bh / 2, bw, bh, {
+          label: 'MAX', size: 16, color: '#a855f7', disabled: false, onTap: () => {},
+        });
+      } else {
+        const can = P.d.coins >= cost;
+        HG.ui.button(ctx, 'up-' + key, px + pw - bw - 10, cy - bh / 2, bw, bh, {
+          label: '강화', sub: `🪙 ${cost.toLocaleString()}`, size: 16,
+          color: can ? '#ff7a2f' : '#9aa3ad', onTap: () => this.buy(key),
+        });
+      }
+    });
+  },
+};

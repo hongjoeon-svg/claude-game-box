@@ -21,6 +21,10 @@ cd hangang-fishing && python3 -m http.server 8000
    - 너무 느슨하게 오래 두면 바늘이 빠짐
    - 텐션이 높을수록 빨리 감김 (위험과 보상)
    - 노란 원이 번쩍이면 곧 물고기가 버팀 → 미리 손을 떼기
+4. 잡은 물고기는 아이스박스에 쌓임 → **⚓ 항구로** 버튼 → 판매해서 코인 → **🛠 장비** 탭에서 업그레이드
+
+진행 상황(코인, 업그레이드, 안 판 물고기, 기록)은 자동 저장됩니다(localStorage).
+처음부터 다시 하려면 주소 뒤에 `?reset` 을 붙여 여세요 (`index.html?reset`).
 
 ## 파일 구조
 
@@ -28,11 +32,14 @@ cd hangang-fishing && python3 -m http.server 8000
 | --- | --- |
 | `js/config.js` | **밸런스 수치 전부** (던지기, 낚싯대, 입질, 릴링, 물고기, 연출) |
 | `js/util.js` | 수학/그리기 도우미 |
+| `js/save.js` | 저장/불러오기, 코인·업그레이드·기록 계산 |
+| `js/ui.js` | 캔버스 버튼 |
 | `js/platform.js` | safe-area 읽기, 햅틱 (Capacitor Haptics 연결 지점 / 웹은 navigator.vibrate) |
 | `js/fish.js` | 물고기 뽑기 + 코믹한 얼굴 그리기 |
 | `js/scene.js` | 한강 배경, 선착장, 낚시꾼, 낚싯대, 원근 계산 |
 | `js/fx.js` | 물보라, 글자 팝업, 화면 흔들림 |
-| `js/hud.js` | 게이지, 안내 문구, 실패 배너, 획득 카드 |
+| `js/hud.js` | 게이지, 안내 문구, 실패 배너, 획득 카드, 코인 표시 |
+| `js/harbor.js` | 항구 화면 (판매, 장비 상점, 상인 대사) |
 | `js/game.js` | 상태 머신 (대기 → 던지기 → 입질 → 릴링 → 획득) |
 | `js/main.js` | 캔버스 크기, 입력, 게임 루프 |
 
@@ -44,11 +51,14 @@ cd hangang-fishing && python3 -m http.server 8000
 - 너무 오래 걸린다 → `rod.reelSpeed` 올리기, `fish.*.pullSpeed` 낮추기
 - 입질 탭이 빡빡하다 → `bite.window` 또는 `fish.*.biteWindowMul` 올리기
 - 희귀 물고기를 더 자주 → `fish.*.rarity` 올리거나 `minDist` 낮추기
+- 돈이 너무 안 모인다 → `fish.*.basePrice` / `pricePerKg` 올리기, `upgrades.*.costs` 낮추기
+- 업그레이드 체감이 약하다 → `upgrades.*.values` 간격 넓히기
+- 처음 시작 코인 → `economy.startCoins`
 
 ## 개발 단계
 
 - [x] 1단계: 던지기 → 입질 → 릴링 → 획득 (한강, 물고기 3종)
-- [ ] 2단계: 판매/코인/업그레이드 상점, 저장/불러오기
+- [x] 2단계: 판매/코인/업그레이드 상점, 저장/불러오기
 - [ ] 3단계: 무기 시스템과 트릭샷, 아이스박스 무게
 - [ ] 4단계: 보스전과 지역 해금 (4개 지역)
 - [ ] 5단계: 도감, 사운드, 이펙트 다듬기, 튜토리얼

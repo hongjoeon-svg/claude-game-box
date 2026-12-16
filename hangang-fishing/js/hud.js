@@ -1,8 +1,12 @@
 // 화면 UI: 상단 정보, 파워 게이지, 텐션 게이지, 안내 문구, 실패 배너, 획득 카드
 HG.hud = {
+  coinShown: null,
+
   draw(ctx, g) {
     const L = HG.scene.L;
     this._topBar(ctx, g, L);
+    if (g.state === 'harbor') return;
+    if (g.state === 'ready' && !g.charging) this._harborButton(ctx, g, L);
     if (g.state === 'ready' && g.charging) this._powerGauge(ctx, g, L);
     if (g.state === 'reeling') this._reelPanel(ctx, g, L);
     this._hint(ctx, g, L);
@@ -28,15 +32,43 @@ HG.hud = {
     ctx.fillStyle = '#fff';
     ctx.fillText('📍 ' + region.name, 24, y + 18);
 
-    const n = g.session.catches.length;
-    const kg = g.session.catches.reduce((a, c) => a + c.kg, 0);
-    const label = `🐟 ${n}마리 · ${kg.toFixed(1)}kg`;
-    ctx.font = U.font(15, 800);
-    const w = ctx.measureText(label).width + 26;
+    // 코인 (숫자가 굴러 올라감)
+    const coins = HG.player.d.coins;
+    if (this.coinShown == null) this.coinShown = coins;
+    const diff = coins - this.coinShown;
+    this.coinShown = Math.abs(diff) < 1 ? coins : this.coinShown + diff * 0.12;
+    const label = `🪙 ${Math.round(this.coinShown).toLocaleString()}`;
+    ctx.font = U.font(16, 900);
+    const w = Math.max(84, ctx.measureText(label).width + 28);
     this._pill(ctx, L.W - 12 - w, y, w, 34);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(label, L.W - 25, y + 18);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText(label, L.W - 26, y + 18);
+    this._coinPill = { x: L.W - 12 - w / 2, y: y + 17 };
+  },
+
+  coinPillCenter() {
+    return this._coinPill || { x: HG.scene.L.W - 60, y: HG.scene.L.safeTop + 27 };
+  },
+
+  // 아이스박스 위: 잡은 마릿수
+  coolerLabel(ctx, x, y, g) {
+    const n = HG.player.d.basket.length;
+    if (!n) return;
+    const U = HG.U;
+    ctx.font = U.font(14, 900);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    U.strokeText(ctx, `🐟 ${n}`, x, y + 22, '#1d2a3a', '#fff', 4);
+  },
+
+  _harborButton(ctx, g, L) {
+    const n = HG.player.d.basket.length;
+    const x = L.W * 0.75 - 70, y = L.pierTop;
+    HG.ui.button(ctx, 'go-harbor', x, y, 140, 40, {
+      label: '⚓ 항구로', size: 16, color: n ? '#ff7a2f' : '#3d6fb8',
+      onTap: () => g.goHarbor(),
+    });
   },
 
   _powerGauge(ctx, g, L) {
@@ -64,7 +96,7 @@ HG.hud = {
       ctx.lineTo(x + 6, y + (h * i) / 4);
       ctx.stroke();
     }
-    const d = U.clamp(U.lerp(CONFIG.cast.minDistance, 1, p) * CONFIG.rod.castRange, 0, 1);
+    const d = g.castDistance(p);
     ctx.font = U.font(13, 800);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
@@ -288,7 +320,28 @@ HG.hud = {
 
     ctx.font = U.font(22, 900);
     ctx.fillStyle = '#c2410c';
-    ctx.fillText(`${f.kg.toFixed(2)} kg`, 0, ny + 66);
+    ctx.fillText(`${f.kg.toFixed(2)} kg   🪙 ${f.price}`, 0, ny + 66);
+
+    // 첫 포획 / 최고 기록 도장
+    const badge = f.isFirst ? '첫 포획!' : f.isBest ? '최고 기록!' : null;
+    if (badge) {
+      ctx.save();
+      ctx.translate(cw / 2 - 52, -ch / 2 + 112);
+      ctx.rotate(0.25);
+      const bs = 1 + Math.max(0, 0.4 - g.stateT) * 2;
+      ctx.scale(bs, bs);
+      ctx.font = U.font(16, 900);
+      const bw = ctx.measureText(badge).width + 20;
+      U.roundRect(ctx, -bw / 2, -15, bw, 30, 8);
+      ctx.fillStyle = f.isFirst ? '#22a86b' : '#e8473c';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#1d2a3a';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(badge, 0, 1);
+      ctx.restore();
+    }
 
     if (g.stateT > 0.5) {
       ctx.globalAlpha = 0.6 + 0.4 * Math.sin(g.t * 5);
