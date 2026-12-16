@@ -14,6 +14,8 @@ HG.harbor = {
     big: ['와 이거 월척이네!', '이 덩치 봐라, 팔 아프겠다!'],
     buy: ['좋은 선택이야!', '이걸로 대물 한번 노려봐~', '장비빨도 실력이지!'],
     poor: ['코인이 좀 모자라는데…', '외상은 안 돼~'],
+    weapon: ['그걸로 낚시를…? 뭐, 잡기만 하면 되지!', '물고기한테 미안해지는 무기네…', '사용법은 묻지 마~'],
+    equip: ['오늘은 그걸로 가는구나!', '장비 바꿨네~'],
   },
 
   enter() {
@@ -99,25 +101,27 @@ HG.harbor = {
     ctx.stroke();
 
     // 탭
-    const tw = (lay.pw - 36) / 2;
-    const ty = lay.pTop + 12;
     const basketN = HG.player.d.basket.length;
-    HG.ui.button(ctx, 'tab-sell', lay.px + 12, ty, tw, 40, {
-      label: `🐟 판매${basketN ? ` (${basketN})` : ''}`, size: 16,
-      color: this.tab === 'sell' ? '#2f7fd6' : '#c9d3dd',
-      textColor: this.tab === 'sell' ? '#fff' : '#3b4a5a',
-      onTap: () => { this.tab = 'sell'; },
-    });
-    HG.ui.button(ctx, 'tab-shop', lay.px + 24 + tw, ty, tw, 40, {
-      label: '🛠 장비', size: 16,
-      color: this.tab === 'shop' ? '#2f7fd6' : '#c9d3dd',
-      textColor: this.tab === 'shop' ? '#fff' : '#3b4a5a',
-      onTap: () => { this.tab = 'shop'; },
+    const tabs = [
+      ['sell', `🐟 판매${basketN ? ` ${basketN}` : ''}`],
+      ['shop', '🛠 장비'],
+      ['weapon', '🔫 무기'],
+    ];
+    const tw = (lay.pw - 24 - 8 * (tabs.length - 1)) / tabs.length;
+    const ty = lay.pTop + 12;
+    tabs.forEach(([id, label], i) => {
+      HG.ui.button(ctx, 'tab-' + id, lay.px + 12 + i * (tw + 8), ty, tw, 40, {
+        label, size: 15,
+        color: this.tab === id ? '#2f7fd6' : '#c9d3dd',
+        textColor: this.tab === id ? '#fff' : '#3b4a5a',
+        onTap: () => { this.tab = id; },
+      });
     });
 
     const cTop = ty + 56;
     if (this.tab === 'sell') this._sellTab(ctx, g, lay, cTop);
-    else this._shopTab(ctx, g, lay, cTop);
+    else if (this.tab === 'shop') this._shopTab(ctx, g, lay, cTop);
+    else this._weaponTab(ctx, g, lay, cTop);
 
     // 낚시하러 가기
     HG.ui.button(ctx, 'go-fish', 24, lay.goY, L.W - 48, 58, {
@@ -321,8 +325,9 @@ HG.harbor = {
     // 종별로 묶기
     const groups = {};
     for (const f of basket) {
-      const gr = groups[f.id] || (groups[f.id] = { id: f.id, n: 0, kg: 0, coins: 0 });
+      const gr = groups[f.id] || (groups[f.id] = { id: f.id, n: 0, kg: 0, coins: 0, trick: 0 });
       gr.n++;
+      if ((f.mult || 1) > 1) gr.trick++;
       gr.kg += f.kg;
       gr.coins += P.price(f);
     }
@@ -351,7 +356,7 @@ HG.harbor = {
       ctx.fillText(`${sp.name} ×${gr.n}`, px + 70, y + (rowH - 6) / 2 - 8);
       ctx.font = U.font(12, 700);
       ctx.fillStyle = '#6b7280';
-      ctx.fillText(`${gr.kg.toFixed(2)}kg · ${sp.grade}`, px + 70, y + (rowH - 6) / 2 + 11);
+      ctx.fillText(`${gr.kg.toFixed(2)}kg · ${sp.grade}${gr.trick ? ` · ✨트릭샷 ${gr.trick}` : ''}`, px + 70, y + (rowH - 6) / 2 + 11);
       ctx.textAlign = 'right';
       ctx.font = U.font(17, 900);
       ctx.fillStyle = '#b45309';
@@ -363,6 +368,81 @@ HG.harbor = {
       label: total ? `전부 팔기  🪙 +${total.toLocaleString()}` : '팔 물고기 없음',
       size: 19, color: '#ff7a2f', disabled: !total,
       onTap: () => this.sell(),
+    });
+  },
+
+  buyWeapon(id) {
+    if (HG.player.buyWeapon(id)) {
+      this.say('weapon');
+      this.flash = { key: id, t: 0 };
+      HG.haptics.notify('SUCCESS');
+    } else {
+      this.say('poor');
+    }
+  },
+
+  _weaponTab(ctx, g, lay, top) {
+    const U = HG.U;
+    const P = HG.player;
+    const px = lay.px + 12, pw = lay.pw - 24;
+    const ids = Object.keys(CONFIG.weapons);
+    const gap = 6;
+    const ch = Math.min(80, (lay.pBottom - 12 - top - gap * (ids.length - 1)) / ids.length);
+
+    ids.forEach((id, i) => {
+      const w = CONFIG.weapons[id];
+      const owned = P.d.weapons.owned.includes(id);
+      const equipped = P.d.weapons.equipped === id;
+      const locked = P.weaponLocked(id);
+      const y = top + i * (ch + gap);
+      const flash = this.flash && this.flash.key === id ? 1 - this.flash.t / 0.8 : 0;
+
+      U.roundRect(ctx, px, y, pw, ch, 12);
+      ctx.fillStyle = equipped ? '#dbeafe' : '#fdf0d8';
+      ctx.fill();
+      if (flash > 0) {
+        ctx.fillStyle = `rgba(255,225,77,${flash * 0.8})`;
+        ctx.fill();
+      }
+      ctx.lineWidth = equipped ? 2.5 : 2;
+      ctx.strokeStyle = equipped ? '#2f7fd6' : 'rgba(29,42,58,0.25)';
+      ctx.stroke();
+
+      const cy = y + ch / 2;
+      ctx.globalAlpha = locked ? 0.45 : 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = U.font(Math.min(26, ch * 0.4), 400);
+      ctx.fillText(w.icon, px + 24, cy);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1d2a3a';
+      ctx.font = U.font(15, 900);
+      ctx.fillText(w.name, px + 46, cy - ch * 0.24);
+      ctx.font = U.font(11, 700);
+      ctx.fillStyle = '#4b5563';
+      ctx.fillText(`위력 ${w.damage}m · 장전 ${w.cooldown}초 · 범위 ${w.radius} · 트릭 +${w.trick}`, px + 46, cy + 1, pw - 46 - 100);
+      ctx.fillStyle = '#7b8794';
+      ctx.fillText(locked ? `🔒 ${w.lockText}` : w.desc, px + 46, cy + ch * 0.26, pw - 46 - 100);
+      ctx.globalAlpha = 1;
+
+      const bw = 88, bh = Math.min(44, ch - 18);
+      const bx = px + pw - bw - 8, by = cy - bh / 2;
+      if (equipped) {
+        HG.ui.button(ctx, 'w-' + id, bx, by, bw, bh, { label: '장착 중', size: 14, color: '#2f7fd6', onTap: () => {} });
+      } else if (owned) {
+        HG.ui.button(ctx, 'w-' + id, bx, by, bw, bh, {
+          label: '장착', size: 15, color: '#22a86b',
+          onTap: () => { P.equipWeapon(id); this.say('equip'); },
+        });
+      } else if (locked) {
+        HG.ui.button(ctx, 'w-' + id, bx, by, bw, bh, { label: '🔒', size: 16, disabled: true });
+      } else {
+        HG.ui.button(ctx, 'w-' + id, bx, by, bw, bh, {
+          label: '구매', sub: `🪙 ${w.price.toLocaleString()}`, size: 15,
+          color: P.d.coins >= w.price ? '#ff7a2f' : '#9aa3ad',
+          onTap: () => this.buyWeapon(id),
+        });
+      }
     });
   },
 

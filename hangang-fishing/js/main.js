@@ -31,7 +31,12 @@
   let activePointer = null;
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (activePointer !== null) return;
+    if (activePointer !== null) {
+      // 두 번째 손가락: 감는 중에도 무기 발사 가능
+      const p = toLogical(e);
+      HG.game.onExtraPress(p.x, p.y);
+      return;
+    }
     activePointer = e.pointerId;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     const p = toLogical(e);

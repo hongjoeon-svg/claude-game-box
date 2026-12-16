@@ -44,11 +44,72 @@ window.CONFIG = {
       costs: [100, 300, 700, 1600],
       fmt: (v) => v.toFixed(1) + 'm/s',
     },
+    coolerCap: {
+      name: '아이스박스 · 용량',
+      icon: '🧊',
+      desc: '더 많이 담아야 항구에 덜 왔다 갔다 해요',
+      values: [8, 12, 18, 28, 40],              // 최대 무게 (kg)
+      costs: [150, 400, 900, 2000],
+      fmt: (v) => v + 'kg',
+    },
+  },
+
+  // ── 아이스박스 ──────────────────────────────────────────
+  cooler: {
+    warnRatio: 0.8,       // 이 비율 이상 차면 '항구로 갈까요?' 물어봄 (한 번 나간 사이 1회)
+  },
+
+  // ── 무기 (물고기가 수면 위로 점프할 때 탭해서 쏨) ─────────────
+  // price: 구매 가격 (0이면 처음부터 보유)
+  // damage: 맞히면 남은 거리를 이만큼(m) 줄임 (보스전에서는 HP 데미지)
+  // stun: 맞은 물고기가 기절해서 저항 못 하는 시간
+  // cooldown: 다시 쏠 수 있을 때까지 시간
+  // radius: 물고기에서 이 거리(px) 안을 탭하면 명중 — 클수록 맞히기 쉬움
+  // speed: 발사체 속도 (px/초)
+  // trick: 한 번 맞힐 때마다 판매가 배수에 더해지는 값 (트릭샷 보너스)
+  // unlock: 이 지역을 열어야 살 수 있음 (4단계 지역과 연결)
+  weapons: {
+    harpoon: {
+      name: '작살', icon: '🔱', price: 150,
+      damage: 4, stun: 0.8, cooldown: 1.0, radius: 34, speed: 1100, trick: 0.5,
+      desc: '한 방이 묵직한 기본 무기',
+    },
+    slingshot: {
+      name: '새총', icon: '🪨', price: 600,
+      damage: 1.5, stun: 0.3, cooldown: 0.3, radius: 40, speed: 900, trick: 0.25,
+      desc: '약하지만 연사가 빨라요',
+    },
+    watergun: {
+      name: '물대포', icon: '💦', price: 1500,
+      damage: 2.5, stun: 0.6, cooldown: 0.45, radius: 54, speed: 1300, trick: 0.3,
+      desc: '넓게 쏴서 맞히기 쉬워요',
+    },
+    netgun: {
+      name: '그물총', icon: '🕸️', price: 3500,
+      damage: 7, stun: 1.6, cooldown: 2.0, radius: 72, speed: 750, trick: 0.8,
+      desc: '느리지만 크게 덮쳐서 꽉 잡아요',
+    },
+    rocket: {
+      name: '로켓 작살', icon: '🚀', price: 9000,
+      damage: 14, stun: 1.2, cooldown: 1.5, radius: 64, speed: 1000, trick: 1.2,
+      desc: '최종 병기. 쾅!', unlock: 'deepsea', lockText: '심해 해금 후',
+    },
+  },
+
+  // ── 트릭샷 ──────────────────────────────────────────────
+  trick: {
+    jumpTime: 1.3,        // 물고기가 공중에 떠 있는 시간
+    jumpHeight: 150,      // 점프 높이 (가까울수록 이 값에 가까움)
+    forceJumpAt: 0.6,     // 점프를 한 번도 안 했으면 남은 거리가 이 비율 아래일 때 강제 점프
+    maxMult: 4,           // 판매가 배수 최대치
+    slowmo: 0.3,          // 명중 시 슬로모션 시간 (실제 초)
+    slowmoScale: 0.3,     // 슬로모션 중 시간 배속
   },
 
   // ── 경제 ────────────────────────────────────────────────
   economy: {
     startCoins: 0,        // 처음 시작 코인
+    // 트릭샷으로 맞힌 물고기 판매가 = 기본 판매가 × (1 + 맞힌 무기 trick 합) (최대 trick.maxMult)
     // 물고기 판매가 = basePrice + pricePerKg × 무게 (물고기 설정 참고), 반올림
   },
 
@@ -96,6 +157,7 @@ window.CONFIG = {
   // struggleEvery: 저항 사이 간격 [최소, 최대]
   // struggleDur: 저항 지속 시간 [최소, 최대]
   // biteWindowMul: 입질 탭 제한시간 배수 (작을수록 빨리 탭해야 함)
+  // jumpChance: 저항할 때마다 수면 위로 점프할 확률 (점프 중에 무기로 트릭샷)
   // basePrice / pricePerKg: 판매가 = basePrice + pricePerKg × kg
   fish: {
     bungeo: {
@@ -108,6 +170,7 @@ window.CONFIG = {
       struggleEvery: [2.4, 3.8],
       struggleDur: [0.7, 1.2],
       biteWindowMul: 1.15,
+      jumpChance: 0.35,
       basePrice: 20,
       pricePerKg: 30,
       grade: '흔함',
@@ -133,6 +196,7 @@ window.CONFIG = {
       struggleEvery: [1.8, 3.0],
       struggleDur: [1.0, 1.7],
       biteWindowMul: 1.0,
+      jumpChance: 0.45,
       basePrice: 60,
       pricePerKg: 25,
       grade: '보통',
@@ -157,6 +221,7 @@ window.CONFIG = {
       struggleEvery: [1.4, 2.4],
       struggleDur: [0.6, 1.1],
       biteWindowMul: 0.75,
+      jumpChance: 0.6,
       basePrice: 150,
       pricePerKg: 80,
       grade: '희귀',
@@ -178,5 +243,6 @@ window.CONFIG = {
     vibrate: true,        // 웹 진동(navigator.vibrate) 사용 여부
     shakeOnSnap: 10,      // 줄 끊어질 때 화면 흔들림 세기
     shakeOnCatch: 6,
+    shakeOnHit: 7,
   },
 };

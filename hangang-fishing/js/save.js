@@ -10,8 +10,11 @@ HG.save = {
     return {
       v: this.VERSION,
       coins: CONFIG.economy.startCoins,
-      upgrades: { castRange: 0, tensionLimit: 0, reelSpeed: 0 },
-      basket: [],          // 아직 안 판 물고기 [{ id, kg }]
+      upgrades: { castRange: 0, tensionLimit: 0, reelSpeed: 0, coolerCap: 0 },
+      weapons: { owned: [], equipped: null },
+      regions: ['hangang'], // 열린 지역 (4단계)
+      basket: [],          // 아직 안 판 물고기 [{ id, kg, mult }]
+      lastEscaped: [],     // 아이스박스가 넘쳐 놓친 물고기 (6단계: 광고 보고 되살리기)
       stats: {
         caught: 0,         // 누적 마릿수
         earned: 0,         // 누적 판매 코인
@@ -39,6 +42,11 @@ HG.save = {
     d.stats = { ...base.stats, ...(d.stats || {}) };
     d.stats.best = d.stats.best || {};
     d.stats.count = d.stats.count || {};
+    d.weapons = { ...base.weapons, ...(d.weapons || {}) };
+    d.weapons.owned = (d.weapons.owned || []).filter((id) => CONFIG.weapons[id]);
+    if (!d.weapons.owned.includes(d.weapons.equipped)) d.weapons.equipped = d.weapons.owned[0] || null;
+    if (!Array.isArray(d.regions) || !d.regions.length) d.regions = base.regions;
+    if (!Array.isArray(d.lastEscaped)) d.lastEscaped = [];
     if (!Array.isArray(d.basket)) d.basket = [];
     d.basket = d.basket.filter((f) => CONFIG.fish[f.id]);
     if (typeof d.coins !== 'number') d.coins = base.coins;
@@ -87,9 +95,61 @@ HG.player = {
     };
   },
 
+  // f.mult: 트릭샷 배수 (없으면 1)
   price(f) {
     const sp = CONFIG.fish[f.id];
-    return Math.round(sp.basePrice + sp.pricePerKg * f.kg);
+    return Math.round((sp.basePrice + sp.pricePerKg * f.kg) * (f.mult || 1));
+  },
+
+  coolerCap() {
+    return this.upgradeValue('coolerCap');
+  },
+
+  basketWeight() {
+    return this.d.basket.reduce((a, f) => a + f.kg, 0);
+  },
+
+  // 아이스박스가 넘치면 무작위로 물고기가 탈출 → 탈출한 목록 반환
+  resolveOverflow() {
+    const cap = this.coolerCap();
+    const escaped = [];
+    while (this.basketWeight() > cap && this.d.basket.length) {
+      const i = Math.floor(Math.random() * this.d.basket.length);
+      escaped.push(this.d.basket.splice(i, 1)[0]);
+    }
+    if (escaped.length) {
+      this.d.lastEscaped = escaped;
+      HG.save.persist();
+    }
+    return escaped;
+  },
+
+  // ── 무기 ──
+  weapon() {
+    const id = this.d.weapons.equipped;
+    return id ? { id, ...CONFIG.weapons[id] } : null;
+  },
+
+  weaponLocked(id) {
+    const w = CONFIG.weapons[id];
+    return !!(w.unlock && !this.d.regions.includes(w.unlock));
+  },
+
+  buyWeapon(id) {
+    const w = CONFIG.weapons[id];
+    if (this.d.weapons.owned.includes(id) || this.weaponLocked(id) || this.d.coins < w.price) return false;
+    this.d.coins -= w.price;
+    this.d.weapons.owned.push(id);
+    this.d.weapons.equipped = id;
+    HG.save.persist();
+    return true;
+  },
+
+  equipWeapon(id) {
+    if (!this.d.weapons.owned.includes(id)) return false;
+    this.d.weapons.equipped = id;
+    HG.save.persist();
+    return true;
   },
 
   basketTotal() {
@@ -99,7 +159,7 @@ HG.player = {
   // 잡은 물고기 기록 → 최고 기록이면 true
   addCatch(f) {
     const st = this.d.stats;
-    this.d.basket.push({ id: f.id, kg: f.kg });
+    this.d.basket.push({ id: f.id, kg: f.kg, mult: f.mult || 1 });
     st.caught++;
     st.count[f.id] = (st.count[f.id] || 0) + 1;
     const isBest = !(st.best[f.id] >= f.kg);

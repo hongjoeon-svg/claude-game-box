@@ -6,12 +6,131 @@ HG.hud = {
     const L = HG.scene.L;
     this._topBar(ctx, g, L);
     if (g.state === 'harbor') return;
-    if (g.state === 'ready' && !g.charging) this._harborButton(ctx, g, L);
+    if (g.state === 'ready' && !g.charging && !g.modal) this._harborButton(ctx, g, L);
     if (g.state === 'ready' && g.charging) this._powerGauge(ctx, g, L);
-    if (g.state === 'reeling') this._reelPanel(ctx, g, L);
+    if (g.state === 'reeling') {
+      this._reelPanel(ctx, g, L);
+      HG.combat.drawHud(ctx, g);
+    }
     this._hint(ctx, g, L);
     if (g.state === 'retrieve' && g.msg) this._banner(ctx, g, L);
     if (g.state === 'caught') this._card(ctx, g, L);
+    if (g.toastMsg) this._toast(ctx, g, L);
+    if (g.modal) this._modal(ctx, g, L);
+  },
+
+  _toast(ctx, g, L) {
+    const U = HG.U;
+    const k = g.toastMsg.t;
+    const a = k < 0.2 ? k / 0.2 : k > 3 ? 1 - (k - 3) / 0.5 : 1;
+    ctx.save();
+    ctx.globalAlpha = U.clamp(a, 0, 1);
+    ctx.font = U.font(14, 800);
+    const lines = this._wrap(ctx, g.toastMsg.text, L.W - 80);
+    const h = 18 + lines.length * 20;
+    const y = L.H - L.safeBottom - 64 - h;
+    U.roundRect(ctx, 24, y, L.W - 48, h, 14);
+    ctx.fillStyle = 'rgba(20,30,45,0.9)';
+    ctx.fill();
+    ctx.fillStyle = '#ffe14d';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach((ln, i) => ctx.fillText(ln, L.W / 2, y + 19 + i * 20));
+    ctx.restore();
+  },
+
+  // 글자 폭 기준 줄바꿈 (한글은 글자 단위)
+  _wrap(ctx, text, maxW) {
+    const lines = [];
+    let cur = '';
+    for (const ch of text) {
+      if (ctx.measureText(cur + ch).width > maxW && cur) {
+        lines.push(cur);
+        cur = ch.trim() ? ch : '';
+      } else cur += ch;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  },
+
+  // 아이스박스 팝업: 거의 참 / 넘침
+  _modal(ctx, g, L) {
+    const U = HG.U, P = HG.player;
+    const m = g.modal;
+    const k = U.clamp(m.t / 0.3, 0, 1);
+    ctx.fillStyle = `rgba(8,20,32,${0.55 * k})`;
+    ctx.fillRect(0, 0, L.W, L.H);
+    const cw = L.W - 48, ch = m.type === 'overflow' ? 330 : 236;
+    const cx = L.W / 2, cy = L.H * 0.45;
+    const s = U.easeOutBack(k);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    U.roundRect(ctx, -cw / 2, -ch / 2, cw, ch, 22);
+    ctx.fillStyle = '#f2f8ff';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const cap = P.coolerCap(), wgt = P.basketWeight();
+    let y = -ch / 2 + 40;
+    ctx.font = U.font(23, 900);
+    ctx.fillStyle = m.type === 'overflow' ? '#e8473c' : '#1d2a3a';
+    ctx.fillText(m.type === 'overflow' ? '아이스박스가 넘쳤다!' : '🧊 아이스박스가 거의 찼어요', 0, y);
+    y += 36;
+    if (m.type === 'overflow') {
+      const groups = {};
+      for (const f of m.escaped) groups[f.id] = (groups[f.id] || 0) + 1;
+      const txt = Object.entries(groups).map(([id, n]) => `${CONFIG.fish[id].name} ${n}마리`).join(', ');
+      ctx.font = U.font(16, 800);
+      ctx.fillStyle = '#374151';
+      ctx.fillText(`${txt}가 탈출했어요`, 0, y, cw - 30);
+      y += 50;
+      const sp = CONFIG.fish[m.escaped[0].id];
+      HG.fish.draw(ctx, sp, -30, y, { len: 80, face: 'smug', wag: Math.sin(g.t * 10) * 0.5, rot: Math.sin(g.t * 3) * 0.2 });
+      ctx.font = U.font(15, 800);
+      U.roundRect(ctx, 20, y - 30, 104, 30, 10);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#1d2a3a';
+      ctx.fillText('자유다~!', 72, y - 15);
+      y += 52;
+    } else {
+      ctx.font = U.font(15, 700);
+      ctx.fillStyle = '#4b5563';
+      ctx.fillText('더 담으면 넘쳐서 물고기가 도망가요!', 0, y);
+      y += 24;
+    }
+    // 무게 바
+    const bw = cw - 60;
+    U.roundRect(ctx, -bw / 2, y, bw, 22, 11);
+    ctx.fillStyle = 'rgba(29,42,58,0.12)';
+    ctx.fill();
+    const ratio = U.clamp(wgt / cap, 0, 1);
+    U.roundRect(ctx, -bw / 2, y, Math.max(22, bw * ratio), 22, 11);
+    ctx.fillStyle = ratio >= CONFIG.cooler.warnRatio ? '#f97316' : '#2f7fd6';
+    ctx.fill();
+    ctx.font = U.font(13, 900);
+    ctx.fillStyle = '#1d2a3a';
+    ctx.fillText(`${wgt.toFixed(1)} / ${cap}kg`, 0, y + 37);
+    ctx.restore();
+
+    if (k < 1) return; // 다 펼쳐진 뒤에 버튼
+    const by = cy + ch / 2 - 70;
+    const bw2 = (cw - 36) / 2;
+    HG.ui.button(ctx, 'modal-harbor', cx - cw / 2 + 12, by, bw2, 54, {
+      label: '⚓ 팔러 가기', size: 17, color: '#ff7a2f',
+      onTap: () => { g.closeModal(); g.goHarbor(); },
+    });
+    HG.ui.button(ctx, 'modal-keep', cx + 6, by, bw2, 54, {
+      label: '🎣 계속 낚시', size: 17, color: '#22a86b',
+      onTap: () => g.closeModal(),
+    });
   },
 
   _pill(ctx, x, y, w, h, fill = 'rgba(20,40,60,0.55)') {
@@ -53,13 +172,19 @@ HG.hud = {
 
   // 아이스박스 위: 잡은 마릿수
   coolerLabel(ctx, x, y, g) {
-    const n = HG.player.d.basket.length;
-    if (!n) return;
-    const U = HG.U;
-    ctx.font = U.font(14, 900);
+    const U = HG.U, P = HG.player;
+    const cap = P.coolerCap(), wgt = P.basketWeight();
+    const ratio = U.clamp(wgt / cap, 0, 1);
+    // 박스 옆면 게이지
+    ctx.fillStyle = 'rgba(29,42,58,0.15)';
+    ctx.fillRect(x - 34, y + 26, 68, 5);
+    ctx.fillStyle = ratio >= CONFIG.cooler.warnRatio ? '#f97316' : '#2f7fd6';
+    ctx.fillRect(x - 34, y + 26, 68 * ratio, 5);
+    ctx.font = U.font(12, 900);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    U.strokeText(ctx, `🐟 ${n}`, x, y + 22, '#1d2a3a', '#fff', 4);
+    const col = ratio >= CONFIG.cooler.warnRatio ? '#d6261b' : '#1d2a3a';
+    U.strokeText(ctx, `${wgt.toFixed(1)}/${cap}kg`, x, y + 6, col, '#fff', 4);
   },
 
   _harborButton(ctx, g, L) {
@@ -201,7 +326,8 @@ HG.hud = {
         text = '지금 탭!';
         break;
       case 'reeling':
-        text = g.pressing ? '감는 중… 텐션을 지켜보세요' : '누르고 있으면 감기 · 떼면 풀기';
+        if (g.reel.jump) text = HG.player.weapon() ? '🎯 공중의 물고기를 탭해서 쏴!' : '점프! (무기는 항구에서 살 수 있어요)';
+        else text = g.pressing ? '감는 중… 텐션을 지켜보세요' : '누르고 있으면 감기 · 떼면 풀기';
         break;
     }
     if (!text) return;
@@ -321,6 +447,27 @@ HG.hud = {
     ctx.font = U.font(22, 900);
     ctx.fillStyle = '#c2410c';
     ctx.fillText(`${f.kg.toFixed(2)} kg   🪙 ${f.price}`, 0, ny + 66);
+
+    // 트릭샷 도장
+    if (f.mult > 1) {
+      ctx.save();
+      ctx.translate(-cw / 2 + 62, -ch / 2 + 116);
+      ctx.rotate(-0.22);
+      const ts = 1 + Math.max(0, 0.5 - g.stateT) * 2;
+      ctx.scale(ts, ts);
+      ctx.font = U.font(15, 900);
+      const label = `트릭샷 ×${f.mult.toFixed(1)}`;
+      const tw = ctx.measureText(label).width + 20;
+      U.roundRect(ctx, -tw / 2, -15, tw, 30, 8);
+      ctx.fillStyle = '#ff7a2f';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#1d2a3a';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, 0, 1);
+      ctx.restore();
+    }
 
     // 첫 포획 / 최고 기록 도장
     const badge = f.isFirst ? '첫 포획!' : f.isBest ? '최고 기록!' : null;

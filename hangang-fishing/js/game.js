@@ -27,6 +27,12 @@ HG.game = {
   reel: null,
   msg: null, // 실패 메시지 { text, sub, t }
   timeScale: 1,
+  slowT: 0,
+  fishPos: null, // 걸린 물고기의 화면 위치 (점프 중이면 공중)
+  modal: null, // { type: 'full' | 'overflow', ... }
+  warnedThisTrip: false,
+  escapees: [], // 아이스박스에서 탈출하는 물고기 연출
+  toastMsg: null,
 
   init() {
     HG.save.load();
@@ -35,6 +41,8 @@ HG.game = {
 
   goHarbor() {
     this.charging = false;
+    this.modal = null;
+    this.warnedThisTrip = false;
     this.bob = null;
     this.setState('harbor');
     HG.harbor.enter();
@@ -44,6 +52,15 @@ HG.game = {
     this.setState('ready');
   },
 
+  // 슬로모션 (실제 시간 기준)
+  slowmo(sec) {
+    this.slowT = Math.max(this.slowT, sec);
+  },
+
+  toast(text) {
+    this.toastMsg = { text, t: 0 };
+  },
+
   setState(s) {
     this.state = s;
     this.stateT = 0;
@@ -51,13 +68,19 @@ HG.game = {
 
   // ── 입력 ──────────────────────────────────────────────
   onPress(x, y) {
-    this.pressing = true;
     this.pressX = x;
     this.pressY = y;
     // 화면 버튼이 먼저
     const btn = HG.ui.hit(x, y);
     if (btn) {
       HG.ui.press(btn);
+      return;
+    }
+    if (this.modal) return;
+    this.pressing = true;
+    // 점프 중 탭 = 무기 발사 (공중에선 감기지 않고, 착수 후 손가락을 계속 누르고 있으면 다시 감김)
+    if (this.state === 'reeling' && this.reel.jump) {
+      HG.combat.tryFire(this, x, y);
       return;
     }
     switch (this.state) {
@@ -76,6 +99,11 @@ HG.game = {
         if (this.stateT > 0.5) this._closeCard();
         break;
     }
+  },
+
+  // 한 손가락으로 감고 있는 중에 다른 손가락으로 탭
+  onExtraPress(x, y) {
+    if (this.state === 'reeling' && this.reel.jump) HG.combat.tryFire(this, x, y);
   },
 
   onMove(x, y) {
@@ -148,6 +176,8 @@ HG.game = {
   _hook() {
     const R = CONFIG.reel;
     const f = this.fish;
+    f.mult = 1;
+    HG.combat.reset();
     const meters = Math.max(4, this.bob.d * CONFIG.cast.maxMeters);
     this.reel = {
       meters,
@@ -161,6 +191,11 @@ HG.game = {
       lxV: 0,
       wiggle: 0,
       splashT: 0,
+      stun: 0,
+      netT: 0,
+      hits: 0,
+      jump: null,
+      jumped: false,
     };
     this.setState('reeling');
     HG.haptics.impact('MEDIUM');
@@ -180,8 +215,10 @@ HG.game = {
   _land() {
     const f = this.fish;
     const S = HG.scene;
+    const from = this.fishPos || this.bob;
+    f.hits = this.reel ? this.reel.hits : 0;
     this.landing = {
-      x0: this.bob.x, y0: this.bob.y,
+      x0: from.x, y0: from.y,
       x1: S.L.W / 2, y1: S.L.H * 0.4,
     };
     const rec = HG.player.addCatch(f);
@@ -189,7 +226,7 @@ HG.game = {
     f.isBest = rec.isBest && !rec.isFirst;
     f.price = HG.player.price(f);
     this.setState('landing');
-    HG.fx.splash(this.bob.x, this.bob.y, 24, 1.3);
+    HG.fx.splash(from.x, from.y, 24, 1.3);
     HG.fx.shake(CONFIG.fx.shakeOnCatch);
     HG.haptics.notify('SUCCESS');
   },
@@ -199,10 +236,56 @@ HG.game = {
     this.reel = null;
     this.bob = null;
     this.setState('ready');
+    this._checkCooler();
+  },
+
+  // 아이스박스: 넘치면 탈출, 거의 차면 항구로 갈지 물어봄
+  _checkCooler() {
+    const P = HG.player;
+    const cap = P.coolerCap();
+    if (P.basketWeight() > cap) {
+      const escaped = P.resolveOverflow();
+      this.modal = { type: 'overflow', escaped, t: 0 };
+      const L = HG.scene.L;
+      escaped.forEach((f, i) => {
+        this.escapees.push({
+          sp: CONFIG.fish[f.id], t: -i * 0.18,
+          x0: L.W * 0.75, y0: L.pierTop + 50,
+          x1: HG.U.rand(L.W * 0.3, L.W * 0.9), y1: L.pierTop - HG.U.rand(30, 120),
+        });
+      });
+      HG.fx.shake(5);
+      HG.haptics.notify('WARNING');
+    } else if (!this.warnedThisTrip && P.basketWeight() >= cap * CONFIG.cooler.warnRatio) {
+      this.warnedThisTrip = true;
+      this.modal = { type: 'full', t: 0 };
+    }
+  },
+
+  closeModal() {
+    this.modal = null;
   },
 
   // ── 갱신 ──────────────────────────────────────────────
   update(dt) {
+    const real = dt;
+    if (this.slowT > 0) {
+      this.slowT -= real;
+      this.timeScale = CONFIG.trick.slowmoScale;
+    } else {
+      this.timeScale = 1;
+    }
+    if (this.modal) this.modal.t += real;
+    if (this.toastMsg) {
+      this.toastMsg.t += real;
+      if (this.toastMsg.t > 3.5) this.toastMsg = null;
+    }
+    for (const e of this.escapees) {
+      const was = e.t;
+      e.t += real;
+      if (was < 0.8 && e.t >= 0.8) HG.fx.splash(e.x1, e.y1, 8, 0.8);
+    }
+    this.escapees = this.escapees.filter((e) => e.t < 1.0);
     dt *= this.timeScale;
     this.t += dt;
     this.stateT += dt;
@@ -259,6 +342,7 @@ HG.game = {
 
       case 'reeling':
         this._updateReel(dt);
+        HG.combat.update(dt, this);
         break;
 
       case 'harbor':
@@ -296,39 +380,74 @@ HG.game = {
     const sp = this.fish.sp;
     const U = HG.U;
 
-    // 저항 패턴
-    if (r.struggling) {
-      r.struggleLeft -= dt;
-      if (r.struggleLeft <= 0) {
-        r.struggling = false;
-        r.nextStruggle = U.randRange(sp.struggleEvery);
-      }
-    } else {
-      r.nextStruggle -= dt;
-      // 저항 직전 예고 (찌 쪽이 번쩍 + 약한 진동)
-      if (!r.warned && r.nextStruggle <= R.telegraph) {
-        r.warned = true;
-        HG.haptics.impact('LIGHT');
-      }
-      if (r.nextStruggle <= 0) {
-        r.warned = false;
-        r.struggling = true;
-        r.struggleLeft = U.randRange(sp.struggleDur);
-        r.lxV = (Math.random() < 0.5 ? -1 : 1) * U.rand(0.6, 1.1);
-        HG.fx.pop('파닥파닥!', this.bob.x, this.bob.y - 26, 'info');
-        HG.haptics.impact('LIGHT');
-      }
-    }
-
+    const T = CONFIG.trick;
     const tensionMul = 1 / rod.tensionLimit;
-    if (this.pressing) {
-      const gain = sp.tensionGain * R.holdTensionRate * (r.struggling ? R.struggleTensionMul : 1);
-      r.tension += gain * tensionMul * dt;
-      const tMul = U.lerp(R.reelMulLow, R.reelMulHigh, U.clamp(r.tension, 0, 1));
-      r.meters -= rod.reelSpeed * tMul * (r.struggling ? R.struggleReelMul : 1) * dt;
+
+    // 기절 (무기에 맞음)
+    if (r.stun > 0) {
+      r.stun -= dt;
+      r.struggling = false;
+      r.warned = false;
+    }
+    r.netT = Math.max(0, r.netT - dt);
+
+    if (r.jump) {
+      // 공중: 감기/저항 없음, 텐션은 중간으로 돌아옴
+      r.jump.t += dt;
+      r.lx = U.clamp(r.lx + r.jump.dir * 0.4 * dt, -0.9, 0.9);
+      r.tension += (0.4 - r.tension) * Math.min(1, dt * 1.5);
+      if (r.jump.t >= r.jump.dur) {
+        r.jump = null;
+        r.nextStruggle = U.randRange(sp.struggleEvery);
+        HG.fx.splash(this.bob.x, this.bob.y, 14, HG.scene.distToScale(this.bob.d));
+      }
     } else {
-      r.tension -= (r.struggling ? R.struggleReleaseDecay : R.releaseDecay) * dt;
-      r.meters += sp.pullSpeed * (r.struggling ? 1 : R.calmDrift) * dt;
+      // 저항 패턴
+      if (r.stun > 0) {
+        // 기절 중엔 저항 타이머 정지
+      } else if (r.struggling) {
+        r.struggleLeft -= dt;
+        if (r.struggleLeft <= 0) {
+          r.struggling = false;
+          r.nextStruggle = U.randRange(sp.struggleEvery);
+        }
+      } else {
+        r.nextStruggle -= dt;
+        // 저항 직전 예고 (찌 쪽이 번쩍 + 약한 진동)
+        if (!r.warned && r.nextStruggle <= R.telegraph) {
+          r.warned = true;
+          HG.haptics.impact('LIGHT');
+        }
+        if (r.nextStruggle <= 0) {
+          r.warned = false;
+          if (Math.random() < sp.jumpChance) {
+            this._startJump();
+          } else {
+            r.struggling = true;
+            r.struggleLeft = U.randRange(sp.struggleDur);
+            r.lxV = (Math.random() < 0.5 ? -1 : 1) * U.rand(0.6, 1.1);
+            HG.fx.pop('파닥파닥!', this.bob.x, this.bob.y - 26, 'info');
+            HG.haptics.impact('LIGHT');
+          }
+        }
+      }
+      // 한 번도 안 뛰었으면 중간쯤에서 한 번은 점프
+      if (!r.jump && !r.jumped && r.stun <= 0 && !r.struggling && !r.warned &&
+          r.meters < r.startMeters * T.forceJumpAt && r.meters > 3) {
+        this._startJump();
+      }
+
+      if (!r.jump) {
+        if (this.pressing) {
+          const gain = sp.tensionGain * R.holdTensionRate * (r.struggling ? R.struggleTensionMul : 1);
+          r.tension += gain * tensionMul * dt;
+          const tMul = U.lerp(R.reelMulLow, R.reelMulHigh, U.clamp(r.tension, 0, 1));
+          r.meters -= rod.reelSpeed * tMul * (r.struggling ? R.struggleReelMul : 1) * dt;
+        } else {
+          r.tension -= (r.struggling ? R.struggleReleaseDecay : R.releaseDecay) * dt;
+          if (r.stun <= 0) r.meters += sp.pullSpeed * (r.struggling ? 1 : R.calmDrift) * dt;
+        }
+      }
     }
     r.tension = U.clamp(r.tension, 0, 1.2);
     r.meters = Math.min(r.meters, CONFIG.cast.maxMeters * 1.05);
@@ -353,9 +472,14 @@ HG.game = {
     this.bob.lx = r.lx;
     this.bob.x = HG.scene.lateralToX(r.lx, d);
     this.bob.y = HG.scene.distToY(d);
+    this.fishPos = { x: this.bob.x, y: this.bob.y };
+    if (r.jump) {
+      const k = r.jump.t / r.jump.dur;
+      this.fishPos.y -= r.jump.h * Math.sin(k * Math.PI);
+    }
 
-    // 느슨함
-    if (r.tension < R.slackThreshold) r.slack += dt;
+    // 느슨함 (점프·기절 중엔 안 셈)
+    if (r.tension < R.slackThreshold && !r.jump && r.stun <= 0) r.slack += dt;
     else r.slack = Math.max(0, r.slack - dt * 2);
 
     // 판정
@@ -370,6 +494,19 @@ HG.game = {
     } else if (r.meters <= R.catchMeters) {
       this._land();
     }
+  },
+
+  _startJump() {
+    const r = this.reel;
+    const T = CONFIG.trick;
+    const s = HG.scene.distToScale(this.bob.d);
+    r.jump = { t: 0, dur: T.jumpTime, dir: r.lx > 0 ? -1 : 1, h: T.jumpHeight * (0.4 + 0.6 * s) };
+    r.jumped = true;
+    r.struggling = false;
+    r.warned = false;
+    HG.fx.splash(this.bob.x, this.bob.y, 16, s * 1.2);
+    HG.haptics.impact('MEDIUM');
+    HG.fx.pop('점프!', this.bob.x, Math.max(HG.scene.L.safeTop + 200, this.bob.y - r.jump.h - 30), 'big');
   },
 
   // ── 그리기 ────────────────────────────────────────────
@@ -415,7 +552,7 @@ HG.game = {
     const reel = this.state === 'reeling' ? this.reel : null;
 
     // 물속 물고기 그림자 (입질·릴링 중)
-    if (this.bob && (this.state === 'reeling' || this.state === 'bite')) {
+    if (this.bob && (this.state === 'bite' || (this.state === 'reeling' && !reel.jump))) {
       const s = S.distToScale(this.bob.d);
       const len = (60 + 40 * this.fish.size) * s;
       ctx.save();
@@ -447,7 +584,8 @@ HG.game = {
     // 낚싯줄
     const hideLine = this.state === 'retrieve' && (this.snapped || (this.bob && this.bob.gone));
     if (this.bob && this.state !== 'landing' && this.state !== 'caught' && !hideLine) {
-      const bx = this.bob.x, by = this.bob.y;
+      const end = reel && this.fishPos ? this.fishPos : this.bob;
+      const bx = end.x, by = end.y;
       let sag = 26;
       if (reel) sag = U.lerp(36, 0, U.clamp(reel.tension, 0, 1));
       ctx.strokeStyle = reel && reel.tension > CONFIG.reel.dangerZone ? 'rgba(255,90,80,0.95)' : 'rgba(255,255,255,0.85)';
@@ -458,6 +596,9 @@ HG.game = {
       ctx.quadraticCurveTo(mx, my, bx, by);
       ctx.stroke();
     }
+
+    // 공중의 물고기 + 기절 표시
+    if (reel) this._drawHookedFish(ctx);
 
     // 찌
     if (this.bob && !hideLine && (this.state === 'casting' || this.state === 'waiting' || this.state === 'bite' || this.state === 'retrieve')) {
@@ -474,6 +615,8 @@ HG.game = {
       cooler: (c, x, y) => HG.hud.coolerLabel(c, x, y, this),
     });
 
+    if (this.state === 'reeling') HG.combat.drawShots(ctx);
+    this._drawEscapees(ctx);
     HG.fx.drawTop(ctx);
 
     // 날아오르는 물고기
@@ -550,6 +693,60 @@ HG.game = {
       ctx.beginPath();
       ctx.arc(ex, ey, 30, -Math.PI / 2, -Math.PI / 2 + U.TAU * left);
       ctx.stroke();
+    }
+  },
+
+  _drawHookedFish(ctx) {
+    const U = HG.U, S = HG.scene;
+    const r = this.reel, p = this.fishPos;
+    if (!p) return;
+    const s = S.distToScale(this.bob.d);
+    if (r.jump) {
+      const k = r.jump.t / r.jump.dur;
+      const len = (70 + 40 * this.fish.size) * (0.5 + 0.7 * s);
+      HG.fish.draw(ctx, this.fish.sp, p.x, p.y, {
+        len,
+        flip: r.jump.dir > 0,
+        rot: (k - 0.5) * 1.2 * (r.jump.dir > 0 ? 1 : -1),
+        wag: Math.sin(this.t * 30),
+        face: r.stun > 0 ? 'shock' : this.fish.sp.look.face,
+      });
+      if (r.netT > 0) HG.combat._net(ctx, p.x, p.y, len * 0.55);
+    }
+    // 기절 별
+    if (r.stun > 0) {
+      ctx.fillStyle = '#ffe14d';
+      ctx.strokeStyle = '#1d2a3a';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        const a = this.t * 6 + (i * U.TAU) / 3;
+        const sx = p.x + Math.cos(a) * 26 * Math.max(0.6, s);
+        const sy = p.y - 22 * Math.max(0.6, s) + Math.sin(a) * 7;
+        this._star(ctx, sx, sy, 6);
+      }
+    }
+  },
+
+  _star(ctx, x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? r * 0.45 : r;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  },
+
+  _drawEscapees(ctx) {
+    const U = HG.U;
+    for (const e of this.escapees) {
+      if (e.t < 0 || e.t > 0.8) continue;
+      const k = e.t / 0.8;
+      const x = U.lerp(e.x0, e.x1, k);
+      const y = U.lerp(e.y0, e.y1, k) - Math.sin(k * Math.PI) * 110;
+      HG.fish.draw(ctx, e.sp, x, y, { len: 46, rot: k * 6, flip: e.x1 > e.x0, wag: Math.sin(this.t * 30), face: 'smug' });
     }
   },
 
