@@ -9,13 +9,14 @@
 //  landing   : 물고기가 튀어오르는 연출
 //  caught    : 획득 카드
 //  retrieve  : 빈 바늘 회수 (실패 후)
-//  harbor    : 항구 (판매 · 장비 상점)
+//  harbor    : 항구 (판매 · 장비 상점 · 지역 이동)
+//  bossIntro / boss : 보스전 (boss.js)
+//  ending    : 엔딩 (boss.js)
 
 HG.game = {
   state: 'ready',
   stateT: 0,
   t: 0,
-  regionId: 'hangang',
   pressing: false,
   pressX: 0,
   pressY: 0,
@@ -33,9 +34,11 @@ HG.game = {
   warnedThisTrip: false,
   escapees: [], // 아이스박스에서 탈출하는 물고기 연출
   toastMsg: null,
+  boss: null, // 보스전 상태 (boss.js)
 
   init() {
     HG.save.load();
+    this.applyRegion();
     this.setState('ready');
   },
 
@@ -46,6 +49,22 @@ HG.game = {
     this.bob = null;
     this.setState('harbor');
     HG.harbor.enter();
+  },
+
+  // 지역 바뀌면 배경 테마도 바꿈
+  applyRegion() {
+    HG.scene.setTheme(HG.player.region().theme);
+  },
+
+  travel(id) {
+    if (!HG.player.travel(id)) return false;
+    this.applyRegion();
+    return true;
+  },
+
+  startBoss() {
+    if (this.state !== 'ready' || !HG.player.bossReady()) return;
+    HG.boss.start(this);
   },
 
   leaveHarbor() {
@@ -77,7 +96,15 @@ HG.game = {
       return;
     }
     if (this.modal) return;
+    if (this.state === 'ending') {
+      HG.ending.onPress(this);
+      return;
+    }
     this.pressing = true;
+    if (this.state === 'boss' || this.state === 'bossIntro') {
+      HG.boss.onPress(this, x, y);
+      return;
+    }
     // 점프 중 탭 = 무기 발사 (공중에선 감기지 않고, 착수 후 손가락을 계속 누르고 있으면 다시 감김)
     if (this.state === 'reeling' && this.reel.jump) {
       HG.combat.tryFire(this, x, y);
@@ -104,6 +131,7 @@ HG.game = {
   // 한 손가락으로 감고 있는 중에 다른 손가락으로 탭
   onExtraPress(x, y) {
     if (this.state === 'reeling' && this.reel.jump) HG.combat.tryFire(this, x, y);
+    else if (this.state === 'boss') HG.boss.attack(this, x, y);
   },
 
   onMove(x, y) {
@@ -165,7 +193,7 @@ HG.game = {
   },
 
   _bite() {
-    const f = HG.fish.roll(this.regionId, this.bob.d);
+    const f = HG.fish.roll(HG.player.d.region, this.bob.d);
     this.fish = f;
     this.biteWindow = CONFIG.bite.window * f.sp.biteWindowMul;
     this.setState('bite');
@@ -232,10 +260,16 @@ HG.game = {
   },
 
   _closeCard() {
+    const f = this.fish;
     this.fish = null;
     this.reel = null;
     this.bob = null;
     this.setState('ready');
+    if (f && f.isBoss) {
+      if (f.id === 'unknown' && f.isFirst) HG.ending.start(this);
+      else if (f.unlocked) this.modal = { type: 'unlock', region: f.unlocked, t: 0 };
+      return;
+    }
     this._checkCooler();
   },
 
@@ -347,6 +381,16 @@ HG.game = {
 
       case 'harbor':
         HG.harbor.update(dt);
+        break;
+
+      case 'bossIntro':
+      case 'boss':
+        HG.boss.update(dt, this);
+        HG.combat.update(dt, this);
+        break;
+
+      case 'ending':
+        HG.ending.update(dt);
         break;
 
       case 'landing':
@@ -522,7 +566,7 @@ HG.game = {
     } else if (this.state === 'casting') {
       const k = HG.U.clamp(this.stateT / 0.18, 0, 1);
       ang = HG.U.lerp(-0.6, -1.4, HG.U.easeOutCubic(k));
-    } else if (this.state === 'reeling' && this.bob) {
+    } else if ((this.state === 'reeling' || this.state === 'boss') && this.bob) {
       // 물고기 쪽으로 살짝 기울임
       const dx = this.bob.x - b.x;
       ang = -1.32 + HG.U.clamp(dx / 400, -0.4, 0.4);
@@ -542,6 +586,10 @@ HG.game = {
       HG.harbor.draw(ctx, this);
       HG.fx.drawTop(ctx);
       HG.hud.draw(ctx, this);
+      return;
+    }
+    if (this.state === 'ending') {
+      HG.ending.draw(ctx, this);
       return;
     }
 
@@ -599,6 +647,7 @@ HG.game = {
 
     // 공중의 물고기 + 기절 표시
     if (reel) this._drawHookedFish(ctx);
+    if (this.boss) HG.boss.draw(ctx, this, tip);
 
     // 찌
     if (this.bob && !hideLine && (this.state === 'casting' || this.state === 'waiting' || this.state === 'bite' || this.state === 'retrieve')) {
@@ -608,6 +657,7 @@ HG.game = {
     // 선착장 + 낚시꾼
     let bend = 0;
     if (reel) bend = -0.3 - reel.tension * 0.9;
+    if (this.boss && this.state === 'boss') bend = -0.4 - this.boss.tension * 0.9;
     if (this.state === 'bite') bend = -0.5 - Math.abs(Math.sin(t * 30)) * 0.2;
     S.drawPier(ctx, t, tip, {
       bend,
@@ -615,7 +665,8 @@ HG.game = {
       cooler: (c, x, y) => HG.hud.coolerLabel(c, x, y, this),
     });
 
-    if (this.state === 'reeling') HG.combat.drawShots(ctx);
+    if (this.state === 'reeling' || this.state === 'boss') HG.combat.drawShots(ctx);
+    if (this.boss) HG.boss.drawOverlay(ctx, this);
     this._drawEscapees(ctx);
     HG.fx.drawTop(ctx);
 

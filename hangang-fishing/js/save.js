@@ -12,7 +12,10 @@ HG.save = {
       coins: CONFIG.economy.startCoins,
       upgrades: { castRange: 0, tensionLimit: 0, reelSpeed: 0, coolerCap: 0 },
       weapons: { owned: [], equipped: null },
-      regions: ['hangang'], // 열린 지역 (4단계)
+      regions: ['hangang'], // 열린 지역
+      region: 'hangang',    // 지금 낚시하는 지역
+      bosses: [],           // 쓰러뜨린 보스 id
+      ending: false,        // 엔딩 봤는지
       basket: [],          // 아직 안 판 물고기 [{ id, kg, mult }]
       lastEscaped: [],     // 아이스박스가 넘쳐 놓친 물고기 (6단계: 광고 보고 되살리기)
       stats: {
@@ -20,6 +23,7 @@ HG.save = {
         earned: 0,         // 누적 판매 코인
         best: {},          // 종별 최고 무게 { bungeo: 0.82 }
         count: {},         // 종별 누적 마릿수
+        regionCount: {},   // 지역별 누적 마릿수 (보스 도전 조건)
       },
     };
   },
@@ -42,10 +46,18 @@ HG.save = {
     d.stats = { ...base.stats, ...(d.stats || {}) };
     d.stats.best = d.stats.best || {};
     d.stats.count = d.stats.count || {};
+    d.stats.regionCount = d.stats.regionCount || {};
     d.weapons = { ...base.weapons, ...(d.weapons || {}) };
     d.weapons.owned = (d.weapons.owned || []).filter((id) => CONFIG.weapons[id]);
     if (!d.weapons.owned.includes(d.weapons.equipped)) d.weapons.equipped = d.weapons.owned[0] || null;
-    if (!Array.isArray(d.regions) || !d.regions.length) d.regions = base.regions;
+    const regionIds = CONFIG.regions.map((r) => r.id);
+    if (!Array.isArray(d.regions)) d.regions = [];
+    d.regions = d.regions.filter((id) => regionIds.includes(id));
+    if (!d.regions.length) d.regions = base.regions;
+    if (!d.regions.includes(d.region)) d.region = d.regions[0];
+    if (!Array.isArray(d.bosses)) d.bosses = [];
+    d.bosses = d.bosses.filter((id) => CONFIG.bosses[id]);
+    d.ending = !!d.ending;
     if (!Array.isArray(d.lastEscaped)) d.lastEscaped = [];
     if (!Array.isArray(d.basket)) d.basket = [];
     d.basket = d.basket.filter((f) => CONFIG.fish[f.id]);
@@ -156,9 +168,56 @@ HG.player = {
     return this.d.basket.reduce((a, f) => a + this.price(f), 0);
   },
 
+  // ── 지역/보스 ──
+  region() {
+    return CONFIG.regions.find((r) => r.id === this.d.region) || CONFIG.regions[0];
+  },
+
+  regionCount(id) {
+    return this.d.stats.regionCount[id || this.d.region] || 0;
+  },
+
+  bossBeaten(regionId) {
+    const r = CONFIG.regions.find((x) => x.id === regionId);
+    return !!r && this.d.bosses.includes(r.boss);
+  },
+
+  // 보스 도전 가능? (이 지역에서 bossUnlock 마리 이상)
+  bossReady() {
+    const r = this.region();
+    return this.regionCount(r.id) >= r.bossUnlock;
+  },
+
+  travel(id) {
+    if (!this.d.regions.includes(id)) return false;
+    this.d.region = id;
+    HG.save.persist();
+    return true;
+  },
+
+  // 보스 격파 → 보상 + 다음 지역 해금. 새로 열린 지역(없으면 null) 반환
+  beatBoss(bossId, rewardMul = 1) {
+    const b = CONFIG.bosses[bossId];
+    const first = !this.d.bosses.includes(bossId);
+    const reward = Math.round(b.reward * rewardMul);
+    this.d.coins += reward;
+    this.d.stats.earned += reward;
+    if (first) this.d.bosses.push(bossId);
+    const idx = CONFIG.regions.findIndex((r) => r.id === b.region);
+    const next = CONFIG.regions[idx + 1];
+    let unlocked = null;
+    if (next && !this.d.regions.includes(next.id)) {
+      this.d.regions.push(next.id);
+      unlocked = next;
+    }
+    HG.save.persist();
+    return { first, unlocked, reward };
+  },
+
   // 잡은 물고기 기록 → 최고 기록이면 true
   addCatch(f) {
     const st = this.d.stats;
+    st.regionCount[this.d.region] = (st.regionCount[this.d.region] || 0) + 1;
     this.d.basket.push({ id: f.id, kg: f.kg, mult: f.mult || 1 });
     st.caught++;
     st.count[f.id] = (st.count[f.id] || 0) + 1;

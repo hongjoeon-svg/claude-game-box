@@ -24,7 +24,8 @@ HG.combat = {
         s.done = true;
         s.hx = s.tx;
         s.hy = s.ty;
-        if (s.homing && g.state === 'reeling' && g.reel && g.reel.jump) this._hit(g, s);
+        if (s.boss) HG.boss.shotHit(g, s);
+        else if (s.homing && g.state === 'reeling' && g.reel && g.reel.jump) this._hit(g, s);
         else this._miss(g, s);
       }
     }
@@ -59,6 +60,23 @@ HG.combat = {
     });
     this.cd = w.cooldown;
     this.cdMax = w.cooldown;
+    HG.haptics.impact('LIGHT');
+    return true;
+  },
+
+  // 보스 약점 노출 중: 어디를 탭해도 보스에게 유도 발사 (쿨타임 × cdMul)
+  fireAtBoss(g, w, cdMul) {
+    if (this.cd > 0) return false;
+    const L = HG.scene.L;
+    const ox = L.rodBase.x, oy = L.rodBase.y - 40;
+    const fp = g.fishPos;
+    const travel = Math.hypot(fp.x - ox, fp.y - oy);
+    this.shots.push({
+      w, type: w.id, ox, oy, tx: fp.x, ty: fp.y, homing: true, boss: true,
+      t: 0, dur: Math.max(0.08, travel / w.speed), done: false,
+    });
+    this.cd = Math.max(CONFIG.bossFight.minAttackGap, w.cooldown * cdMul);
+    this.cdMax = this.cd;
     HG.haptics.impact('LIGHT');
     return true;
   },
@@ -242,7 +260,7 @@ HG.combat = {
     const U = HG.U, L = HG.scene.L;
     const w = HG.player.weapon();
     const x = 50, y = L.pierTop - 44, r = 28;
-    const jumping = g.reel && g.reel.jump;
+    const jumping = (g.reel && g.reel.jump) || (g.boss && g.boss.frenzy > 0);
     ctx.save();
     if (jumping && w && this.cd <= 0) {
       const p = 1 + Math.sin(g.t * 18) * 0.08;

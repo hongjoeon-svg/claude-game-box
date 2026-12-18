@@ -32,24 +32,24 @@ window.CONFIG = {
       name: '낚싯줄 · 내구도',
       icon: '🧵',
       desc: '텐션이 천천히 차올라 줄이 덜 끊겨요',
-      values: [1.0, 1.15, 1.3, 1.5, 1.75],      // 텐션 상승량을 이 값으로 나눔
-      costs: [100, 300, 700, 1600],
+      values: [1.0, 1.15, 1.3, 1.5, 1.75, 2.05, 2.4],  // 텐션 상승량을 이 값으로 나눔
+      costs: [100, 300, 700, 1600, 4000, 9000],
       fmt: (v) => '×' + v.toFixed(2),
     },
     reelSpeed: {
       name: '릴 · 감기 속도',
       icon: '⚙️',
       desc: '물고기를 더 빨리 끌어와요',
-      values: [5.5, 6.3, 7.1, 8.0, 9.0],        // 감기 속도 (m/초)
-      costs: [100, 300, 700, 1600],
+      values: [5.5, 6.3, 7.1, 8.0, 9.0, 10.2, 11.5],   // 감기 속도 (m/초)
+      costs: [100, 300, 700, 1600, 4000, 9000],
       fmt: (v) => v.toFixed(1) + 'm/s',
     },
     coolerCap: {
       name: '아이스박스 · 용량',
       icon: '🧊',
       desc: '더 많이 담아야 항구에 덜 왔다 갔다 해요',
-      values: [8, 12, 18, 28, 40],              // 최대 무게 (kg)
-      costs: [150, 400, 900, 2000],
+      values: [8, 12, 18, 28, 40, 60, 90],             // 최대 무게 (kg)
+      costs: [150, 400, 900, 2000, 5000, 11000],
       fmt: (v) => v + 'kg',
     },
   },
@@ -140,11 +140,29 @@ window.CONFIG = {
   },
 
   // ── 지역 ────────────────────────────────────────────────
+  // bossUnlock: 이 지역에서 이만큼 잡으면 보스 도전 가능
+  // boss: 처치하면 다음 지역이 열림 (bosses 참고)
+  // theme: 배경 종류 (scene.js)
   regions: [
     {
-      id: 'hangang',
-      name: '한강',
-      fish: ['bungeo', 'ingeo', 'sogari'],
+      id: 'hangang', name: '한강', theme: 'hangang', bossUnlock: 6, boss: 'giantCatfish',
+      desc: '도심 속 낚시터. 붕어부터 쏘가리까지',
+      fish: ['bungeo', 'nuchi', 'ingeo', 'megi', 'sogari', 'gangjunchi'],
+    },
+    {
+      id: 'westsea', name: '서해 갯벌', theme: 'westsea', bossUnlock: 8, boss: 'angryOctopus',
+      desc: '노을 지는 갯벌. 게와 주꾸미가 우글우글',
+      fish: ['mangdung', 'sungeo', 'jukkumi', 'kkotge', 'ureok', 'gwangeo'],
+    },
+    {
+      id: 'eastsea', name: '동해 바다', theme: 'eastsea', bossUnlock: 10, boss: 'giantSquid',
+      desc: '깊고 푸른 바다. 힘센 녀석들 주의',
+      fish: ['godeungeo', 'dorumuk', 'ojingeo', 'bokeo', 'chamdom', 'munoe', 'bangeo'],
+    },
+    {
+      id: 'deepsea', name: '심해', theme: 'deepsea', bossUnlock: 12, boss: 'unknown',
+      desc: '빛이 닿지 않는 곳. 무언가가 기다린다',
+      fish: ['angler', 'haepari', 'blobfish', 'isopod', 'sangalchi', 'coelacanth'],
     },
   ],
 
@@ -236,6 +254,224 @@ window.CONFIG = {
         '사진 찍을 거면 왼쪽 얼굴로 부탁해.',
       ],
     },
+    // ── 한강 추가 ──
+    nuchi: {
+      name: '누치', rarity: 34, minDist: 0.12, weight: [0.5, 2.0],
+      tensionGain: 0.24, pullSpeed: 2.2, struggleEvery: [2.0, 3.4], struggleDur: [0.8, 1.3],
+      biteWindowMul: 1.05, jumpChance: 0.4, basePrice: 40, pricePerKg: 25, grade: '흔함',
+      look: { bodyH: 0.36, colorTop: '#6d7885', color: '#b9c3cc', belly: '#eef2f5', fin: '#8a95a1', outline: '#232a31', fins: 'round', pattern: 'scales', face: 'sad' },
+      quotes: ['저 누치예요. 누구냐고 묻지 마세요.', '잉어랑 헷갈리면 서운해요…', '오늘따라 미끼가 맛있더라니'],
+    },
+    megi: {
+      name: '메기', rarity: 18, minDist: 0.35, weight: [1.0, 4.0],
+      tensionGain: 0.29, pullSpeed: 2.8, struggleEvery: [1.8, 3.0], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.95, jumpChance: 0.3, basePrice: 80, pricePerKg: 30, grade: '보통',
+      look: { bodyH: 0.34, colorTop: '#2f3328', color: '#5b6150', belly: '#c9c7ae', fin: '#3f4436', outline: '#161812', fins: 'round', pattern: 'none', whiskers: 'long', face: 'smug' },
+      quotes: ['수염 관리가 제일 힘들어.', '우리 아빠 알아? 한강에서 좀 유명한데.', '비 오는 날엔 나 건들지 마라.'],
+    },
+    gangjunchi: {
+      name: '강준치', rarity: 12, minDist: 0.5, weight: [1.0, 3.5],
+      tensionGain: 0.31, pullSpeed: 3.4, struggleEvery: [1.4, 2.4], struggleDur: [0.7, 1.2],
+      biteWindowMul: 0.8, jumpChance: 0.55, basePrice: 110, pricePerKg: 45, grade: '희귀',
+      look: { bodyH: 0.28, colorTop: '#5d7590', color: '#c5d3df', belly: '#f4f8fb', fin: '#7c8fa3', outline: '#1d2733', fins: 'round', pattern: 'scales', face: 'angry' },
+      quotes: ['내 턱 각도 봤어? 이게 강준치다.', '한강 최강 포식자 등장!', '방금 그건 일부러 물어준 거야.'],
+    },
+
+    // ── 서해 갯벌 ──
+    mangdung: {
+      name: '망둥어', rarity: 50, minDist: 0, weight: [0.1, 0.4],
+      tensionGain: 0.26, pullSpeed: 2.2, struggleEvery: [1.8, 3.0], struggleDur: [0.6, 1.0],
+      biteWindowMul: 1.1, jumpChance: 0.5, basePrice: 60, pricePerKg: 120, grade: '흔함',
+      look: { bodyH: 0.34, colorTop: '#5a4a33', color: '#9c8562', belly: '#e3d5b5', fin: '#7a6748', outline: '#241c10', fins: 'round', pattern: 'spots', face: 'shock' },
+      quotes: ['망둥어가 뛰니까 꼴뚜기도 뛴다던데…', '갯벌 점프 대회 1등이었는데!', '눈이 위에 붙어서 위만 봤어요.'],
+    },
+    sungeo: {
+      name: '숭어', rarity: 34, minDist: 0.2, weight: [1.0, 3.0],
+      tensionGain: 0.3, pullSpeed: 3.0, struggleEvery: [1.6, 2.6], struggleDur: [0.8, 1.3],
+      biteWindowMul: 0.95, jumpChance: 0.75, basePrice: 130, pricePerKg: 50, grade: '보통',
+      look: { bodyH: 0.34, colorTop: '#44576b', color: '#aab8c4', belly: '#f2f5f7', fin: '#6a7c8d', outline: '#1a222b', fins: 'round', pattern: 'scales', face: 'shock' },
+      quotes: ['점프 하나는 자신 있었는데…', '숭어 뛰니까 망둥어도 뛴대요. 저 원조예요.', '하늘 나는 거 처음 본 사람?'],
+    },
+    jukkumi: {
+      name: '주꾸미', rarity: 30, minDist: 0.15, weight: [0.1, 0.35],
+      tensionGain: 0.27, pullSpeed: 2.4, struggleEvery: [1.8, 3.0], struggleDur: [0.9, 1.4],
+      biteWindowMul: 1.0, jumpChance: 0.25, basePrice: 110, pricePerKg: 300, grade: '보통',
+      look: { body: 'octopus', bodyH: 0.6, colorTop: '#8a5a52', color: '#c58b7d', belly: '#f0d0c4', fin: '#a56b5f', outline: '#2e1712', face: 'sad' },
+      quotes: ['먹물 아까워서 안 쏜 거예요.', '봄에 오지 그랬어요…', '다리가 8개라 도망도 8배일 줄 알았지.'],
+    },
+    kkotge: {
+      name: '꽃게', rarity: 22, minDist: 0.3, weight: [0.3, 0.9],
+      tensionGain: 0.33, pullSpeed: 2.6, struggleEvery: [1.6, 2.6], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.9, jumpChance: 0.2, basePrice: 180, pricePerKg: 200, grade: '보통',
+      look: { body: 'crab', bodyH: 0.5, colorTop: '#5b4f8c', color: '#8c7cc0', belly: '#e9e2f7', fin: '#d6503b', outline: '#1c1630', face: 'angry' },
+      quotes: ['옆으로 걷는 게 죄냐!', '집게 조심해. 진심이야.', '간장이랑은 안 맞아요 저.'],
+    },
+    ureok: {
+      name: '우럭', rarity: 18, minDist: 0.45, weight: [0.8, 2.5],
+      tensionGain: 0.34, pullSpeed: 3.2, struggleEvery: [1.5, 2.5], struggleDur: [0.9, 1.4],
+      biteWindowMul: 0.9, jumpChance: 0.4, basePrice: 220, pricePerKg: 90, grade: '보통',
+      look: { bodyH: 0.46, colorTop: '#2b2b2f', color: '#5e5d63', belly: '#bdbbc2', fin: '#3c3b40', outline: '#0f0f12', fins: 'spiky', pattern: 'spots', face: 'smug' },
+      quotes: ['매운탕 얘기는 하지 말자.', '바위 틈에서 잘 살고 있었는데.', '내 본명은 조피볼락이야. 기억해 둬.'],
+    },
+    gwangeo: {
+      name: '광어', rarity: 10, minDist: 0.6, weight: [1.5, 4.5],
+      tensionGain: 0.36, pullSpeed: 3.6, struggleEvery: [1.4, 2.4], struggleDur: [0.9, 1.5],
+      biteWindowMul: 0.75, jumpChance: 0.45, basePrice: 380, pricePerKg: 110, grade: '희귀',
+      look: { body: 'flat', bodyH: 0.62, colorTop: '#5d5135', color: '#8f7d54', belly: '#efe6d0', fin: '#76683f', outline: '#211b0d', fins: 'fringe', pattern: 'spots', twoEyes: true, face: 'smug' },
+      quotes: ['두 눈이 한쪽에 있어서 뭐!', '좌광우도, 헷갈리지 마.', '바닥에 숨어 있었는데 어떻게 알았어?'],
+    },
+
+    // ── 동해 바다 ──
+    godeungeo: {
+      name: '고등어', rarity: 48, minDist: 0, weight: [0.3, 1.0],
+      tensionGain: 0.3, pullSpeed: 2.8, struggleEvery: [1.6, 2.6], struggleDur: [0.7, 1.1],
+      biteWindowMul: 1.0, jumpChance: 0.5, basePrice: 180, pricePerKg: 220, grade: '흔함',
+      look: { bodyH: 0.34, colorTop: '#1f5b6e', color: '#5c9aa6', belly: '#eef6f6', fin: '#2d6e80', outline: '#0c222a', fins: 'round', pattern: 'stripes', face: 'shock' },
+      quotes: ['등 푸른 생선이라 건강해요!', '국민 생선한테 이러기야?', '자반은 싫어, 자반은 싫다고!'],
+    },
+    dorumuk: {
+      name: '도루묵', rarity: 32, minDist: 0.1, weight: [0.1, 0.3],
+      tensionGain: 0.28, pullSpeed: 2.4, struggleEvery: [2.0, 3.2], struggleDur: [0.7, 1.1],
+      biteWindowMul: 1.05, jumpChance: 0.3, basePrice: 160, pricePerKg: 500, grade: '흔함',
+      look: { bodyH: 0.4, colorTop: '#6b6a4a', color: '#b9b58a', belly: '#f3f1de', fin: '#8b8a63', outline: '#24231a', fins: 'round', pattern: 'spots', face: 'sad' },
+      quotes: ['말짱 도루묵 됐네…', '임금님이 이름 바꿔줬었는데 다시 돌려놨대요.', '알 많은 거 자랑 아닙니다.'],
+    },
+    ojingeo: {
+      name: '오징어', rarity: 30, minDist: 0.2, weight: [0.2, 0.7],
+      tensionGain: 0.32, pullSpeed: 3.0, struggleEvery: [1.4, 2.4], struggleDur: [0.8, 1.3],
+      biteWindowMul: 0.9, jumpChance: 0.35, basePrice: 260, pricePerKg: 300, grade: '보통',
+      look: { body: 'squid', bodyH: 0.4, colorTop: '#c96a4a', color: '#f0b39a', belly: '#fde7dc', fin: '#d98468', outline: '#3a1a0e', face: 'shock' },
+      quotes: ['불빛 보고 왔는데 이게 뭐야!', '다리 10개 중에 2개는 팔이에요.', '나 땅콩이랑 같이 팔리는 거 싫어!'],
+    },
+    bokeo: {
+      name: '복어', rarity: 20, minDist: 0.3, weight: [0.3, 1.2],
+      tensionGain: 0.35, pullSpeed: 2.6, struggleEvery: [1.4, 2.4], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.9, jumpChance: 0.35, basePrice: 420, pricePerKg: 250, grade: '보통',
+      look: { body: 'puffer', bodyH: 0.82, colorTop: '#7a6a2a', color: '#d9c25a', belly: '#fbf6dc', fin: '#a8912e', outline: '#2a2408', fins: 'round', pattern: 'spots', spikes: true, face: 'angry' },
+      quotes: ['건드리면 부푼다! …이미 부풀었지만!', '자격증 없으면 손대지 마!', '나 화난 거 아니고 원래 이래.'],
+    },
+    chamdom: {
+      name: '참돔', rarity: 15, minDist: 0.45, weight: [1.0, 4.0],
+      tensionGain: 0.37, pullSpeed: 3.6, struggleEvery: [1.4, 2.2], struggleDur: [0.9, 1.4],
+      biteWindowMul: 0.85, jumpChance: 0.45, basePrice: 600, pricePerKg: 180, grade: '희귀',
+      look: { bodyH: 0.5, colorTop: '#c2414f', color: '#f08a8f', belly: '#fde4e3', fin: '#d95a66', outline: '#3a0e14', fins: 'spiky', pattern: 'scales', face: 'smug' },
+      quotes: ['생선계의 아이돌 등장!', '사진은 예쁘게 부탁해요.', '돔 중의 돔, 참돔입니다.'],
+    },
+    munoe: {
+      name: '문어', rarity: 12, minDist: 0.4, weight: [1.0, 5.0],
+      tensionGain: 0.38, pullSpeed: 3.2, struggleEvery: [1.6, 2.6], struggleDur: [1.2, 1.9],
+      biteWindowMul: 0.85, jumpChance: 0.2, basePrice: 500, pricePerKg: 220, grade: '희귀',
+      look: { body: 'octopus', bodyH: 0.6, colorTop: '#8c2f2a', color: '#d9655a', belly: '#f7cbc4', fin: '#b2463d', outline: '#2e0c09', face: 'smug' },
+      quotes: ['머리 좋은 거 알지? 이건 작전이야.', '다리 하나쯤은 양보할게.', '데치지 마, 데치지 말라고!'],
+    },
+    bangeo: {
+      name: '방어', rarity: 9, minDist: 0.6, weight: [3.0, 9.0],
+      tensionGain: 0.4, pullSpeed: 4.0, struggleEvery: [1.3, 2.1], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.75, jumpChance: 0.5, basePrice: 800, pricePerKg: 160, grade: '희귀',
+      look: { bodyH: 0.38, colorTop: '#2d4f73', color: '#8fb0c8', belly: '#f1f5f8', fin: '#d9b23a', outline: '#0f1b29', fins: 'round', pattern: 'stripe1', face: 'angry' },
+      quotes: ['겨울 방어 무시하지 마라!', '기름진 건 칭찬이지?', '대방어라고 불러줘.'],
+    },
+
+    // ── 심해 ──
+    angler: {
+      name: '초롱아귀', rarity: 40, minDist: 0, weight: [0.5, 2.0],
+      tensionGain: 0.38, pullSpeed: 3.2, struggleEvery: [1.6, 2.6], struggleDur: [0.9, 1.4],
+      biteWindowMul: 0.95, jumpChance: 0.3, basePrice: 900, pricePerKg: 300, grade: '흔함',
+      look: { bodyH: 0.62, colorTop: '#2a2238', color: '#4c3f63', belly: '#8a7aa3', fin: '#3b3050', outline: '#0a0710', fins: 'round', pattern: 'none', lure: true, teeth: true, face: 'angry' },
+      quotes: ['내 등불 예쁘지? 그래서 문 거 아니야?', '여긴 왜 이렇게 밝아!', '이빨은 장식이에요… 아마도.'],
+    },
+    haepari: {
+      name: '심해 해파리', rarity: 32, minDist: 0.15, weight: [0.2, 0.8],
+      tensionGain: 0.34, pullSpeed: 2.6, struggleEvery: [1.8, 3.0], struggleDur: [1.0, 1.6],
+      biteWindowMul: 1.0, jumpChance: 0.2, basePrice: 800, pricePerKg: 700, grade: '보통',
+      look: { body: 'jelly', bodyH: 0.6, colorTop: '#7d4ed8', color: '#b99bff', belly: '#efe6ff', fin: '#d6c4ff', outline: '#2a1460', face: 'sad' },
+      quotes: ['뇌가 없어서 왜 물었는지 몰라요.', '반짝반짝… 그냥 그게 다예요.', '쏘지 않을게요. 아마도.'],
+    },
+    blobfish: {
+      name: '블롭피쉬', rarity: 24, minDist: 0.3, weight: [0.5, 2.0],
+      tensionGain: 0.36, pullSpeed: 2.8, struggleEvery: [1.8, 2.8], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.95, jumpChance: 0.2, basePrice: 1200, pricePerKg: 400, grade: '보통',
+      look: { body: 'blob', bodyH: 0.7, colorTop: '#d58a96', color: '#f2b6be', belly: '#fde3e6', fin: '#e39aa6', outline: '#4a1f27', face: 'sad' },
+      quotes: ['이게 원래 얼굴이에요. 수압 때문에…', '세상에서 제일 못생긴 물고기 1위라니…', '물속에선 나름 괜찮거든요?'],
+    },
+    isopod: {
+      name: '대왕구족충', rarity: 18, minDist: 0.4, weight: [0.8, 2.0],
+      tensionGain: 0.4, pullSpeed: 3.0, struggleEvery: [1.6, 2.6], struggleDur: [1.2, 1.8],
+      biteWindowMul: 0.9, jumpChance: 0.15, basePrice: 1500, pricePerKg: 500, grade: '희귀',
+      look: { body: 'isopod', bodyH: 0.5, colorTop: '#8a8478', color: '#c9c1ae', belly: '#ece6d7', fin: '#a39c8b', outline: '#2a2620', face: 'smug' },
+      quotes: ['5년 동안 안 먹어도 되는데 그냥 물어봤어.', '공벌레 아니고 구족충이다.', '다리 14개로 박수 쳐줄까?'],
+    },
+    sangalchi: {
+      name: '산갈치', rarity: 10, minDist: 0.55, weight: [5.0, 18.0],
+      tensionGain: 0.42, pullSpeed: 3.8, struggleEvery: [1.3, 2.2], struggleDur: [1.0, 1.6],
+      biteWindowMul: 0.75, jumpChance: 0.4, basePrice: 2200, pricePerKg: 180, grade: '희귀',
+      look: { body: 'long', bodyH: 0.13, colorTop: '#9aa6b3', color: '#dfe6ee', belly: '#ffffff', fin: '#e8473c', outline: '#2a3038', fins: 'crest', pattern: 'spots', face: 'shock' },
+      quotes: ['용 아니에요. 길쭉한 물고기예요.', '지진 예언 같은 거 못 해요!', '어디까지가 나인지 나도 몰라.'],
+    },
+    coelacanth: {
+      name: '실러캔스', rarity: 4, minDist: 0.7, weight: [10.0, 30.0],
+      tensionGain: 0.45, pullSpeed: 4.2, struggleEvery: [1.2, 2.0], struggleDur: [1.1, 1.7],
+      biteWindowMul: 0.7, jumpChance: 0.35, basePrice: 6000, pricePerKg: 200, grade: '전설',
+      look: { bodyH: 0.44, colorTop: '#1f3a66', color: '#46699c', belly: '#a9bddb', fin: '#2d4c80', outline: '#0a1424', fins: 'round', pattern: 'spots', face: 'smug' },
+      quotes: ['4억 년 버텼는데 너한테 잡히네.', '살아있는 화석? 나 아직 팔팔해!', '공룡이랑 친구였다고 하면 믿을래?'],
+    },
+  },
+
+  // ── 보스 ────────────────────────────────────────────────
+  // hp: 체력
+  // reelDps: 감을 때 초당 데미지 (텐션이 높을수록, 릴 업그레이드가 좋을수록 ↑)
+  // regen: 손을 놓고 있을 때 초당 회복량
+  // tensionGain / struggleEvery / struggleDur: 일반 물고기와 같은 의미
+  // frenzyEvery: 약점 노출(무기 연타 타임) 간격, frenzyTime: 지속 시간
+  // frenzyCdMul: 약점 노출 중 무기 장전 시간 배수 (0.25 = 4배 빠르게 연사)
+  // bareDamage: 무기가 없을 때 맨손 꿀밤 데미지
+  // special: 'thrash'(몸부림) | 'ink'(먹물로 화면 가림) | 'grab'(촉수로 갑자기 텐션↑) | 'dark'(화면 어두워짐)
+  // reward: 처치 보상 코인
+  bosses: {
+    giantCatfish: {
+      name: '거대 메기', region: 'hangang', hp: 120, reelDps: 3.2, regen: 2.0,
+      tensionGain: 0.3, struggleEvery: [1.6, 2.6], struggleDur: [1.0, 1.8],
+      frenzyEvery: 8, frenzyTime: 3.5, frenzyCdMul: 0.25, bareDamage: 1.0,
+      special: 'thrash', reward: 1500, grade: '보스',
+      intro: '한강의 주인, 거대 메기 출현!',
+      quote: '30년 동안 한강을 지켰는데… 내가 졌다!',
+      look: { bodyH: 0.36, colorTop: '#232720', color: '#4a5040', belly: '#b8b59a', fin: '#33382c', outline: '#0c0e0a', fins: 'round', pattern: 'none', whiskers: 'long', face: 'angry' },
+    },
+    angryOctopus: {
+      name: '성난 낙지', region: 'westsea', hp: 240, reelDps: 3.6, regen: 3.0,
+      tensionGain: 0.34, struggleEvery: [1.5, 2.4], struggleDur: [1.0, 1.7],
+      frenzyEvery: 8, frenzyTime: 3.5, frenzyCdMul: 0.25, bareDamage: 1.0,
+      special: 'ink', reward: 5000, grade: '보스',
+      intro: '갯벌이 들썩인다! 성난 낙지 출현!',
+      quote: '산낙지로만 보지 마라… 나도 꿈이 있었다고!',
+      look: { body: 'octopus', bodyH: 0.6, colorTop: '#7a2b4a', color: '#c45a82', belly: '#f2c4d6', fin: '#9c3a62', outline: '#2a0a17', face: 'angry' },
+    },
+    giantSquid: {
+      name: '대왕오징어', region: 'eastsea', hp: 340, reelDps: 4.0, regen: 4.0,
+      tensionGain: 0.38, struggleEvery: [1.4, 2.2], struggleDur: [1.0, 1.6],
+      frenzyEvery: 8.5, frenzyTime: 3.5, frenzyCdMul: 0.25, bareDamage: 1.0,
+      special: 'grab', reward: 14000, grade: '보스',
+      intro: '바다가 갈라진다! 대왕오징어 출현!',
+      quote: '내 눈이 축구공만 한 건 너 보려고 그런 게 아니었어…',
+      look: { body: 'squid', bodyH: 0.4, colorTop: '#8c2a1e', color: '#d4573f', belly: '#f6c7b8', fin: '#b23d29', outline: '#2c0a05', face: 'angry' },
+    },
+    unknown: {
+      name: '미지의 무언가', region: 'deepsea', hp: 600, reelDps: 4.5, regen: 5.0,
+      tensionGain: 0.42, struggleEvery: [1.3, 2.1], struggleDur: [1.0, 1.6],
+      frenzyEvery: 8.5, frenzyTime: 3.5, frenzyCdMul: 0.25, bareDamage: 1.0,
+      special: 'dark', reward: 40000, grade: '보스',
+      intro: '…심연이 너를 보고 있다',
+      quote: '…사실 나… 그냥 친구가 필요했어.',
+      look: { body: 'eldritch', bodyH: 0.7, colorTop: '#2a1240', color: '#5a2d80', belly: '#9d6cc4', fin: '#3d1a5c', outline: '#0c0414', face: 'shock' },
+    },
+  },
+  bossFight: {
+    distance: 0.72,       // 보스가 있는 거리 (화면 위치)
+    weaponDamageMul: 1.0, // 무기 데미지(m) × 이 값 = 보스 HP 데미지 (약점 노출 중에만 쏠 수 있음)
+    rematchRewardMul: 0.3, // 이미 잡은 보스를 다시 잡으면 보상 × 이 값
+    minAttackGap: 0.1,    // 약점 노출 중 공격 최소 간격(초) = 초당 최대 10번
+    grabWarn: 0.8,        // 'grab' 촉수 예고 시간
+    grabTension: 0.35,    // 촉수에 잡히면 오르는 텐션 (손을 떼고 있으면 절반)
   },
 
   // ── 연출 ────────────────────────────────────────────────

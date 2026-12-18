@@ -1,12 +1,17 @@
 // 화면 UI: 상단 정보, 파워 게이지, 텐션 게이지, 안내 문구, 실패 배너, 획득 카드
 HG.hud = {
   coinShown: null,
+  GRADE_COLOR: { 흔함: '#8a9aa8', 보통: '#3b82f6', 희귀: '#a855f7', 전설: '#f59e0b', 보스: '#e8473c' },
 
   draw(ctx, g) {
     const L = HG.scene.L;
     this._topBar(ctx, g, L);
     if (g.state === 'harbor') return;
-    if (g.state === 'ready' && !g.charging && !g.modal) this._harborButton(ctx, g, L);
+    if (g.state === 'ready' && !g.charging && !g.modal) {
+      this._harborButton(ctx, g, L);
+      this._bossButton(ctx, g, L);
+    }
+    if (g.state === 'boss' || g.state === 'bossIntro') HG.boss.drawHud(ctx, g);
     if (g.state === 'ready' && g.charging) this._powerGauge(ctx, g, L);
     if (g.state === 'reeling') {
       this._reelPanel(ctx, g, L);
@@ -57,6 +62,7 @@ HG.hud = {
   _modal(ctx, g, L) {
     const U = HG.U, P = HG.player;
     const m = g.modal;
+    if (m.type === 'unlock') return this._unlockModal(ctx, g, L, m);
     const k = U.clamp(m.t / 0.3, 0, 1);
     ctx.fillStyle = `rgba(8,20,32,${0.55 * k})`;
     ctx.fillRect(0, 0, L.W, L.H);
@@ -133,6 +139,54 @@ HG.hud = {
     });
   },
 
+  // 새 지역 해금
+  _unlockModal(ctx, g, L, m) {
+    const U = HG.U;
+    const k = U.clamp(m.t / 0.3, 0, 1);
+    ctx.fillStyle = `rgba(8,20,32,${0.6 * k})`;
+    ctx.fillRect(0, 0, L.W, L.H);
+    const cw = L.W - 48, ch = 270;
+    const cx = L.W / 2, cy = L.H * 0.45;
+    ctx.save();
+    ctx.translate(cx, cy);
+    const s = U.easeOutBack(k);
+    ctx.scale(s, s);
+    U.roundRect(ctx, -cw / 2, -ch / 2, cw, ch, 22);
+    ctx.fillStyle = '#fffaf0';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = U.font(16, 900);
+    ctx.fillStyle = '#22a86b';
+    ctx.fillText('🗺 새 지역 해금!', 0, -ch / 2 + 36);
+    ctx.font = U.font(32, 900);
+    ctx.fillStyle = '#1d2a3a';
+    ctx.fillText(m.region.name, 0, -ch / 2 + 78);
+    ctx.font = U.font(15, 700);
+    ctx.fillStyle = '#4b5563';
+    ctx.fillText(m.region.desc, 0, -ch / 2 + 116, cw - 30);
+    if (m.region.id === 'deepsea') {
+      ctx.fillStyle = '#c2410c';
+      ctx.font = U.font(14, 800);
+      ctx.fillText('🚀 로켓 작살 구매 가능!', 0, -ch / 2 + 144);
+    }
+    ctx.restore();
+    if (k < 1) return;
+    const by = cy + ch / 2 - 70;
+    const bw2 = (cw - 36) / 2;
+    HG.ui.button(ctx, 'unlock-go', cx - cw / 2 + 12, by, bw2, 54, {
+      label: '🚤 가보자!', size: 17, color: '#22a86b',
+      onTap: () => { g.closeModal(); g.travel(m.region.id); },
+    });
+    HG.ui.button(ctx, 'unlock-later', cx + 6, by, bw2, 54, {
+      label: '나중에', size: 17, color: '#6b7280',
+      onTap: () => g.closeModal(),
+    });
+  },
+
   _pill(ctx, x, y, w, h, fill = 'rgba(20,40,60,0.55)') {
     HG.U.roundRect(ctx, x, y, w, h, h / 2);
     ctx.fillStyle = fill;
@@ -142,11 +196,11 @@ HG.hud = {
   _topBar(ctx, g, L) {
     const U = HG.U;
     const y = L.safeTop + 10;
-    const region = CONFIG.regions.find((r) => r.id === g.regionId);
+    const region = HG.player.region();
     ctx.textBaseline = 'middle';
 
-    this._pill(ctx, 12, y, 92, 34);
     ctx.font = U.font(16, 800);
+    this._pill(ctx, 12, y, ctx.measureText('📍 ' + region.name).width + 26, 34);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff';
     ctx.fillText('📍 ' + region.name, 24, y + 18);
@@ -194,6 +248,39 @@ HG.hud = {
       label: '⚓ 항구로', size: 16, color: n ? '#ff7a2f' : '#3d6fb8',
       onTap: () => g.goHarbor(),
     });
+  },
+
+  // 보스 도전 버튼 (조건 미달이면 진행도만 표시)
+  _bossButton(ctx, g, L) {
+    const U = HG.U, P = HG.player;
+    const r = P.region();
+    const boss = CONFIG.bosses[r.boss];
+    const y = L.safeTop + 54;
+    if (P.bossReady()) {
+      const beaten = P.bossBeaten(r.id);
+      const p = beaten ? 1 : 1 + Math.sin(g.t * 6) * 0.04;
+      ctx.save();
+      ctx.translate(L.W / 2, y + 23);
+      ctx.scale(p, p);
+      ctx.translate(-L.W / 2, -(y + 23));
+      HG.ui.button(ctx, 'boss-start', L.W / 2 - 100, y, 200, 46, {
+        label: beaten ? `👑 ${boss.name} 재도전` : `⚠ 보스 도전!`,
+        sub: beaten ? null : boss.name,
+        size: beaten ? 15 : 18, color: beaten ? '#7c3aed' : '#e8473c',
+        onTap: () => g.startBoss(),
+      });
+      ctx.restore();
+    } else {
+      const n = P.regionCount(r.id);
+      const text = `👑 보스까지 ${n} / ${r.bossUnlock}마리`;
+      ctx.font = U.font(13, 800);
+      const w = ctx.measureText(text).width + 24;
+      this._pill(ctx, (L.W - w) / 2, y, w, 28, 'rgba(20,40,60,0.5)');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(text, L.W / 2, y + 15);
+    }
   },
 
   _powerGauge(ctx, g, L) {
@@ -400,7 +487,7 @@ HG.hud = {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff';
-    ctx.fillText('잡았다!', 0, -ch / 2 + 1);
+    ctx.fillText(f.isBoss ? '보스 격파!' : '잡았다!', 0, -ch / 2 + 1);
 
     // 말풍선
     const qy = -ch / 2 + 62;
@@ -422,9 +509,11 @@ HG.hud = {
     ctx.fillText(`“${f.quote}”`, 0, qy + 1, cw - 56);
 
     // 물고기
-    const fy = -18 + Math.sin(g.t * 3) * 4;
+    const tall = ['octopus', 'eldritch', 'jelly', 'crab'].includes(f.sp.look.body);
+    const fy = (tall ? -50 : -18) + Math.sin(g.t * 3) * 4;
     HG.fish.draw(ctx, f.sp, 0, fy, {
-      len: Math.min(cw - 90, 170 + 60 * f.size),
+      len: Math.min(cw - 90, tall ? 132 : 170 + 60 * f.size),
+      t: g.t,
       rot: Math.sin(g.t * 2) * 0.06,
       wag: Math.sin(g.t * 8) * 0.5,
       blink: g.t % 3 < 0.12,
@@ -435,7 +524,7 @@ HG.hud = {
     ctx.font = U.font(30, 900);
     ctx.fillStyle = '#1d2a3a';
     ctx.fillText(f.sp.name, 0, ny);
-    const gradeCol = { 흔함: '#8a9aa8', 보통: '#3b82f6', 희귀: '#a855f7' }[f.sp.grade] || '#888';
+    const gradeCol = this.GRADE_COLOR[f.sp.grade] || '#888';
     ctx.font = U.font(13, 800);
     const gw = ctx.measureText(f.sp.grade).width + 18;
     U.roundRect(ctx, -gw / 2, ny + 22, gw, 22, 11);
@@ -446,7 +535,7 @@ HG.hud = {
 
     ctx.font = U.font(22, 900);
     ctx.fillStyle = '#c2410c';
-    ctx.fillText(`${f.kg.toFixed(2)} kg   🪙 ${f.price}`, 0, ny + 66);
+    ctx.fillText(f.isBoss ? `보상 🪙 ${f.price.toLocaleString()}` : `${f.kg.toFixed(2)} kg   🪙 ${f.price}`, 0, ny + 66);
 
     // 트릭샷 도장
     if (f.mult > 1) {
@@ -470,7 +559,7 @@ HG.hud = {
     }
 
     // 첫 포획 / 최고 기록 도장
-    const badge = f.isFirst ? '첫 포획!' : f.isBest ? '최고 기록!' : null;
+    const badge = f.isBoss ? (f.isFirst ? '첫 격파!' : '재격파!') : f.isFirst ? '첫 포획!' : f.isBest ? '최고 기록!' : null;
     if (badge) {
       ctx.save();
       ctx.translate(cw / 2 - 52, -ch / 2 + 112);

@@ -1,6 +1,6 @@
 // 항구 화면: 물고기 판매 + 장비 업그레이드 상점
 HG.harbor = {
-  tab: 'sell', // 'sell' | 'shop'
+  tab: 'sell', // 'sell' | 'shop' | 'weapon' | 'map'
   line: '',
   lineT: 0,
   coinFly: [],
@@ -10,7 +10,8 @@ HG.harbor = {
     hello: ['어서 와~ 오늘 좀 잡았어?', '한강 수산 문 열었습니다~', '물 좋은 놈으로 가져왔지?'],
     empty: ['빈손이네? 낚시부터 하고 와~', '아이스박스가 텅텅 비었구먼.'],
     sell: ['싱싱하네! 또 와~', '오케이, 계산 끝!', '이 정도면 오늘 장사 했다!'],
-    rare: ['오~ 쏘가리! 귀한 놈이네!', '이야, 쏘가리를 다 잡아오고!'],
+    rare: ['오~ {name}! 귀한 놈이네!', '이야, {name}를 다 잡아오고!', '{name}?! 이거 사진 찍어도 돼?'],
+    travel: ['조심히 다녀와~', '거긴 물고기가 더 세다던데?', '배 멀미약 챙겼어?'],
     big: ['와 이거 월척이네!', '이 덩치 봐라, 팔 아프겠다!'],
     buy: ['좋은 선택이야!', '이걸로 대물 한번 노려봐~', '장비빨도 실력이지!'],
     poor: ['코인이 좀 모자라는데…', '외상은 안 돼~'],
@@ -24,8 +25,8 @@ HG.harbor = {
     this.say(HG.player.d.basket.length ? 'hello' : 'empty');
   },
 
-  say(kind) {
-    this.line = HG.U.pick(this.LINES[kind]);
+  say(kind, vars = {}) {
+    this.line = HG.U.pick(this.LINES[kind]).replace(/\{(\w+)\}/g, (_, k) => vars[k] || '');
     this.lineT = 0;
   },
 
@@ -58,11 +59,12 @@ HG.harbor = {
   sell() {
     const d = HG.player.d;
     if (!d.basket.length) { this.say('empty'); return; }
-    const hasRare = d.basket.some((f) => CONFIG.fish[f.id].grade === '희귀');
+    const rare = d.basket.find((f) => ['희귀', '전설'].includes(CONFIG.fish[f.id].grade));
     const hasBig = d.basket.some((f) => f.kg >= CONFIG.fish[f.id].weight[1] * 0.85);
     const n = d.basket.length;
     const total = HG.player.sellAll();
-    this.say(hasRare ? 'rare' : hasBig ? 'big' : 'sell');
+    if (rare) this.say('rare', { name: CONFIG.fish[rare.id].name });
+    else this.say(hasBig ? 'big' : 'sell');
     const lay = this.layout();
     const L = HG.scene.L;
     for (let i = 0; i < Math.min(14, 4 + n * 2); i++) {
@@ -106,12 +108,13 @@ HG.harbor = {
       ['sell', `🐟 판매${basketN ? ` ${basketN}` : ''}`],
       ['shop', '🛠 장비'],
       ['weapon', '🔫 무기'],
+      ['map', '🗺 지역'],
     ];
     const tw = (lay.pw - 24 - 8 * (tabs.length - 1)) / tabs.length;
     const ty = lay.pTop + 12;
     tabs.forEach(([id, label], i) => {
       HG.ui.button(ctx, 'tab-' + id, lay.px + 12 + i * (tw + 8), ty, tw, 40, {
-        label, size: 15,
+        label, size: 14,
         color: this.tab === id ? '#2f7fd6' : '#c9d3dd',
         textColor: this.tab === id ? '#fff' : '#3b4a5a',
         onTap: () => { this.tab = id; },
@@ -121,7 +124,8 @@ HG.harbor = {
     const cTop = ty + 56;
     if (this.tab === 'sell') this._sellTab(ctx, g, lay, cTop);
     else if (this.tab === 'shop') this._shopTab(ctx, g, lay, cTop);
-    else this._weaponTab(ctx, g, lay, cTop);
+    else if (this.tab === 'weapon') this._weaponTab(ctx, g, lay, cTop);
+    else this._mapTab(ctx, g, lay, cTop);
 
     // 낚시하러 가기
     HG.ui.button(ctx, 'go-fish', 24, lay.goY, L.W - 48, 58, {
@@ -446,6 +450,61 @@ HG.harbor = {
     });
   },
 
+  // 지역 이동
+  _mapTab(ctx, g, lay, top) {
+    const U = HG.U, P = HG.player;
+    const px = lay.px + 12, pw = lay.pw - 24;
+    const regs = CONFIG.regions;
+    const gap = 8;
+    const ch = Math.min(100, (lay.pBottom - 12 - top - gap * (regs.length - 1)) / regs.length);
+    regs.forEach((r, i) => {
+      const y = top + i * (ch + gap);
+      const open = P.d.regions.includes(r.id);
+      const here = P.d.region === r.id;
+      const th = HG.scene.THEMES[r.theme];
+      // 지역 색 띠
+      U.roundRect(ctx, px, y, pw, ch, 12);
+      const bg = ctx.createLinearGradient(px, 0, px + pw, 0);
+      bg.addColorStop(0, open ? th.sky[1] : '#c9ccd1');
+      bg.addColorStop(0.35, open ? '#fdf6e8' : '#e5e7eb');
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = here ? 3 : 2;
+      ctx.strokeStyle = here ? '#22a86b' : 'rgba(29,42,58,0.25)';
+      ctx.stroke();
+
+      const cy = y + ch / 2;
+      ctx.globalAlpha = open ? 1 : 0.55;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#1d2a3a';
+      ctx.font = U.font(16, 900);
+      ctx.fillText((open ? '' : '🔒 ') + r.name, px + 14, cy - ch * 0.26);
+      ctx.font = U.font(11, 700);
+      ctx.fillStyle = '#4b5563';
+      ctx.fillText(r.desc, px + 14, cy, pw - 14 - 100);
+      const found = r.fish.filter((id) => P.d.stats.count[id]).length;
+      const boss = CONFIG.bosses[r.boss];
+      const bossTxt = P.bossBeaten(r.id) ? `👑 ${boss.name} 격파!` : `👑 ${Math.min(P.regionCount(r.id), r.bossUnlock)}/${r.bossUnlock}`;
+      ctx.fillStyle = '#7b8794';
+      ctx.fillText(open ? `🐟 ${found}/${r.fish.length}종  ·  ${bossTxt}` : '이전 지역 보스를 쓰러뜨리면 열려요', px + 14, cy + ch * 0.26, pw - 14 - 100);
+      ctx.globalAlpha = 1;
+
+      const bw = 84, bh = Math.min(42, ch - 20);
+      const bx = px + pw - bw - 8, by = cy - bh / 2;
+      if (here) {
+        HG.ui.button(ctx, 'rg-' + r.id, bx, by, bw, bh, { label: '여기!', size: 14, color: '#22a86b', onTap: () => {} });
+      } else if (open) {
+        HG.ui.button(ctx, 'rg-' + r.id, bx, by, bw, bh, {
+          label: '이동', size: 15, color: '#2f7fd6',
+          onTap: () => { g.travel(r.id); this.say('travel'); },
+        });
+      } else {
+        HG.ui.button(ctx, 'rg-' + r.id, bx, by, bw, bh, { label: '🔒', size: 16, disabled: true });
+      }
+    });
+  },
+
   _shopTab(ctx, g, lay, top) {
     const U = HG.U;
     const P = HG.player;
@@ -486,14 +545,14 @@ HG.harbor = {
       // 레벨 칸
       for (let k = 0; k < max; k++) {
         ctx.fillStyle = k < lv ? '#2f7fd6' : 'rgba(29,42,58,0.15)';
-        U.roundRect(ctx, px + 54 + k * 18, cy - 5, 14, 9, 3);
+        U.roundRect(ctx, px + 54 + k * 12, cy - 5, 9, 9, 3);
         ctx.fill();
       }
       ctx.font = U.font(12, 700);
       ctx.fillStyle = '#4b5563';
       const now = up.fmt(up.values[lv]);
       const next = lv < max ? ` → ${up.fmt(up.values[lv + 1])}` : ' (최대)';
-      ctx.fillText(now + next, px + 54 + max * 18 + 6, cy);
+      ctx.fillText(now + next, px + 54 + max * 12 + 6, cy, pw - 54 - max * 12 - 6 - 104);
       ctx.font = U.font(11, 600);
       ctx.fillStyle = '#7b8794';
       ctx.fillText(up.desc, px + 54, cy + ch * 0.27, pw - 54 - 102);

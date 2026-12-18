@@ -2,6 +2,35 @@
 
 HG.scene = {
   L: null, // layout
+  theme: 'hangang',
+
+  // 지역별 색 (하늘/물/물결/데크)
+  THEMES: {
+    hangang: {
+      sky: ['#5fb6f0', '#a9dcf7', '#e4f4fb'],
+      water: ['#8fc3d8', '#5e9fbf', '#3a7aa0', '#245b80'],
+      wave: 'rgba(255,255,255,0.35)', deck: ['#b98552', '#8a5c33'], edge: '#6e4524',
+    },
+    westsea: {
+      sky: ['#5b4a8a', '#e98a6a', '#ffd39a'],
+      water: ['#e7b07e', '#9d8a73', '#6f6c66', '#4b4a4c'],
+      wave: 'rgba(255,215,170,0.45)', deck: ['#a87a50', '#7a5332'], edge: '#5e3c20',
+    },
+    eastsea: {
+      sky: ['#2f7fe0', '#78bdf5', '#d6efff'],
+      water: ['#5fb0e0', '#2c7fc0', '#175e9c', '#0d3d6e'],
+      wave: 'rgba(255,255,255,0.45)', deck: ['#c0c6cc', '#8c949c'], edge: '#5c646c',
+    },
+    deepsea: {
+      sky: ['#05060f', '#141838', '#2b2a5a'],
+      water: ['#2a3060', '#121a3c', '#0a1028', '#04060f'],
+      wave: 'rgba(120,200,255,0.25)', deck: ['#4a4f5a', '#2b2e36'], edge: '#1b1d22',
+    },
+  },
+
+  setTheme(id) {
+    this.theme = this.THEMES[id] ? id : 'hangang';
+  },
 
   layout(W, H, safeTop, safeBottom) {
     const pierTop = H - 175 - safeBottom * 0.4;
@@ -66,20 +95,73 @@ HG.scene = {
     for (let i = 0; i < 70; i++) {
       this.waves.push({ u: rnd(), v: rnd(), len: 0.5 + rnd(), ph: rnd() * 6 });
     }
+    this.stars = [];
+    for (let i = 0; i < 60; i++) {
+      this.stars.push({ x: rnd() * L.W, y: rnd() * (L.horizonY - 20), r: 0.6 + rnd() * 1.4, ph: rnd() * 6 });
+    }
+    this.glows = [];
+    for (let i = 0; i < 26; i++) {
+      this.glows.push({ u: rnd(), v: rnd(), ph: rnd() * 6, hue: rnd() < 0.5 ? 185 : 280 });
+    }
+    // 서해 섬 / 동해 산 실루엣
+    this.ridge = [];
+    for (let x = -10, i = 0; x <= L.W + 20; x += 12, i++) {
+      this.ridge.push({ x, n: rnd() });
+    }
   },
 
   drawBackground(ctx, t) {
     const L = this.L, U = HG.U;
     const { W, H, horizonY } = L;
+    const th = this.THEMES[this.theme];
 
     // 하늘
     const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, '#5fb6f0');
-    sky.addColorStop(0.7, '#a9dcf7');
-    sky.addColorStop(1, '#e4f4fb');
+    sky.addColorStop(0, th.sky[0]);
+    sky.addColorStop(0.7, th.sky[1]);
+    sky.addColorStop(1, th.sky[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, horizonY + 2);
 
+    this['_far_' + this.theme](ctx, t);
+
+    // 물
+    const water = ctx.createLinearGradient(0, horizonY, 0, H);
+    water.addColorStop(0, th.water[0]);
+    water.addColorStop(0.08, th.water[1]);
+    water.addColorStop(0.6, th.water[2]);
+    water.addColorStop(1, th.water[3]);
+    ctx.fillStyle = water;
+    ctx.fillRect(0, horizonY, W, H - horizonY);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, horizonY + 2, W, 3);
+    if (this.theme === 'westsea') this._sunGlitter(ctx, t, W * 0.5, '255,200,120');
+    if (this.theme === 'deepsea') this._bioGlow(ctx, t);
+
+    // 물결
+    ctx.strokeStyle = th.wave;
+    ctx.lineCap = 'round';
+    for (const w of this.waves) {
+      const v = w.v;
+      const y = horizonY + 6 + (L.pierTop - horizonY) * Math.pow(v, 1.5);
+      const s = this.distToScale(1 - Math.pow(v, 1.5));
+      const x = ((w.u * (W + 60) + t * 6 * s) % (W + 60)) - 30;
+      const len = (10 + 18 * w.len) * s;
+      const a = 0.25 + 0.35 * Math.max(0, Math.sin(t * 1.5 + w.ph));
+      ctx.globalAlpha = a;
+      ctx.lineWidth = 1 + 1.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - len / 2, y);
+      ctx.quadraticCurveTo(x, y - 2 * s, x + len / 2, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  // ── 지역별 원경 ─────────────────────────────────
+  _far_hangang(ctx, t) {
+    const L = this.L, U = HG.U;
+    const { W, horizonY } = L;
     // 해
     const sx = W * 0.78, sy = L.safeTop + 70;
     const sg = ctx.createRadialGradient(sx, sy, 6, sx, sy, 70);
@@ -145,37 +227,194 @@ HG.scene = {
     ctx.fillStyle = '#9aa4ae';
     ctx.fillRect(0, deckY + 5, W, 2);
 
-    // 강물
-    const water = ctx.createLinearGradient(0, horizonY, 0, H);
-    water.addColorStop(0, '#8fc3d8');
-    water.addColorStop(0.08, '#5e9fbf');
-    water.addColorStop(0.6, '#3a7aa0');
-    water.addColorStop(1, '#245b80');
-    ctx.fillStyle = water;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
+  },
 
-    // 다리 그림자 반사
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(0, horizonY + 2, W, 3);
-
-    // 물결
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineCap = 'round';
-    for (const w of this.waves) {
-      const v = w.v;
-      const y = horizonY + 6 + (L.pierTop - horizonY) * Math.pow(v, 1.5);
-      const s = this.distToScale(1 - Math.pow(v, 1.5));
-      const x = ((w.u * (W + 60) + t * 6 * s) % (W + 60)) - 30;
-      const len = (10 + 18 * w.len) * s;
-      const a = 0.25 + 0.35 * Math.max(0, Math.sin(t * 1.5 + w.ph));
-      ctx.globalAlpha = a;
-      ctx.lineWidth = 1 + 1.5 * s;
+  _far_westsea(ctx, t) {
+    const L = this.L, U = HG.U;
+    const { W, horizonY } = L;
+    // 지는 해
+    const sx = W * 0.5, sy = horizonY - 18;
+    const g = ctx.createRadialGradient(sx, sy, 10, sx, sy, 130);
+    g.addColorStop(0, 'rgba(255,240,190,1)');
+    g.addColorStop(0.25, 'rgba(255,190,110,0.8)');
+    g.addColorStop(1, 'rgba(255,150,90,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 130, 0, U.TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fff1c4';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 26, 0, U.TAU);
+    ctx.fill();
+    // 노을 구름 (가로 줄)
+    ctx.fillStyle = 'rgba(255,170,150,0.55)';
+    for (const c of this.clouds) {
+      const x = ((c.x + t * c.v * 0.5) % (W + 160)) - 80;
+      U.roundRect(ctx, x, c.y, 80 * c.s, 7 * c.s, 4);
+      ctx.fill();
+    }
+    // 먼 섬들
+    ctx.fillStyle = '#5a4766';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    for (const r of this.ridge) {
+      const isl = Math.sin(r.x * 0.018) + Math.sin(r.x * 0.047 + 1);
+      ctx.lineTo(r.x, horizonY - Math.max(0, isl) * 14 - r.n * 3);
+    }
+    ctx.lineTo(W, horizonY);
+    ctx.fill();
+    // 갯벌 띠 + 말뚝
+    ctx.fillStyle = '#7d6a5c';
+    ctx.fillRect(0, horizonY - 3, W, 6);
+    ctx.strokeStyle = '#3d3038';
+    ctx.lineWidth = 2;
+    for (let x = 12; x < W; x += 26) {
       ctx.beginPath();
-      ctx.moveTo(x - len / 2, y);
-      ctx.quadraticCurveTo(x, y - 2 * s, x + len / 2, y);
+      ctx.moveTo(x, horizonY + 4);
+      ctx.lineTo(x, horizonY - 10 - (x % 3) * 2);
       ctx.stroke();
     }
+    this._gulls(ctx, t, '#3a2f45');
+  },
+
+  _far_eastsea(ctx, t) {
+    const L = this.L, U = HG.U;
+    const { W, horizonY } = L;
+    // 해
+    const sx = W * 0.2, sy = L.safeTop + 60;
+    const sg = ctx.createRadialGradient(sx, sy, 6, sx, sy, 60);
+    sg.addColorStop(0, 'rgba(255,255,230,1)');
+    sg.addColorStop(1, 'rgba(255,255,230,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 60, 0, U.TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    for (const c of this.clouds) {
+      const x = ((c.x + t * c.v) % (W + 160)) - 80;
+      this._cloud(ctx, x, c.y, c.s * 0.8);
+    }
+    // 왼쪽 산
+    ctx.fillStyle = '#3f6a5e';
+    ctx.beginPath();
+    ctx.moveTo(-10, horizonY);
+    for (const r of this.ridge) {
+      if (r.x > W * 0.55) break;
+      const k = 1 - r.x / (W * 0.55);
+      ctx.lineTo(r.x, horizonY - k * 70 - r.n * 8 * k);
+    }
+    ctx.lineTo(W * 0.55, horizonY);
+    ctx.fill();
+    ctx.fillStyle = '#2f5248';
+    ctx.beginPath();
+    ctx.moveTo(-10, horizonY);
+    for (const r of this.ridge) {
+      if (r.x > W * 0.35) break;
+      const k = 1 - r.x / (W * 0.35);
+      ctx.lineTo(r.x, horizonY - k * 40 - r.n * 5 * k);
+    }
+    ctx.lineTo(W * 0.35, horizonY);
+    ctx.fill();
+    // 오른쪽 바위 + 등대
+    const lx = W * 0.82, ly = horizonY - 6;
+    ctx.fillStyle = '#4a4f55';
+    ctx.beginPath();
+    ctx.moveTo(lx - 40, horizonY + 2);
+    ctx.quadraticCurveTo(lx - 30, ly - 12, lx, ly - 10);
+    ctx.quadraticCurveTo(lx + 30, ly - 12, lx + 44, horizonY + 2);
+    ctx.fill();
+    ctx.fillStyle = '#f4f4f4';
+    ctx.beginPath();
+    ctx.moveTo(lx - 7, ly - 8);
+    ctx.lineTo(lx - 4, ly - 56);
+    ctx.lineTo(lx + 4, ly - 56);
+    ctx.lineTo(lx + 7, ly - 8);
+    ctx.fill();
+    ctx.fillStyle = '#d9412f';
+    ctx.fillRect(lx - 6, ly - 26, 12, 7);
+    ctx.fillRect(lx - 5, ly - 44, 10, 7);
+    ctx.fillRect(lx - 6, ly - 64, 12, 8);
+    ctx.fillStyle = '#ffe07a';
+    ctx.fillRect(lx - 3, ly - 62, 6, 4);
+    this._gulls(ctx, t, '#2c3e50');
+  },
+
+  _far_deepsea(ctx, t) {
+    const L = this.L, U = HG.U;
+    const { W, horizonY } = L;
+    for (const s of this.stars) {
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.8 + s.ph));
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, U.TAU);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
+    // 달
+    const mx = W * 0.78, my = L.safeTop + 70;
+    const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 70);
+    mg.addColorStop(0, 'rgba(220,230,255,0.5)');
+    mg.addColorStop(1, 'rgba(220,230,255,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(mx, my, 70, 0, U.TAU);
+    ctx.fill();
+    ctx.fillStyle = '#eef0ff';
+    ctx.beginPath();
+    ctx.arc(mx, my, 20, 0, U.TAU);
+    ctx.fill();
+    ctx.fillStyle = '#141838';
+    ctx.beginPath();
+    ctx.arc(mx + 8, my - 4, 18, 0, U.TAU);
+    ctx.fill();
+    // 수평선 너머 희미한 배
+    ctx.fillStyle = '#0b0d1c';
+    ctx.fillRect(W * 0.15, horizonY - 6, 30, 5);
+    ctx.fillRect(W * 0.15 + 10, horizonY - 14, 4, 9);
+    ctx.fillStyle = '#ffd27a';
+    ctx.fillRect(W * 0.15 + 22, horizonY - 9, 2, 2);
+  },
+
+  _gulls(ctx, t, color) {
+    const L = this.L;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      const x = ((t * (12 + i * 4) + i * 140) % (L.W + 60)) - 30;
+      const y = L.safeTop + 90 + i * 26 + Math.sin(t + i) * 6;
+      const f = Math.sin(t * 6 + i * 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 7, y - f);
+      ctx.quadraticCurveTo(x - 3, y - 4, x, y);
+      ctx.quadraticCurveTo(x + 3, y - 4, x + 7, y - f);
+      ctx.stroke();
+    }
+  },
+
+  _sunGlitter(ctx, t, cx, rgb) {
+    const L = this.L;
+    for (let i = 0; i < 18; i++) {
+      const v = i / 18;
+      const y = L.horizonY + 4 + v * v * (L.pierTop - L.horizonY) * 0.8;
+      const w = 10 + v * 50;
+      const a = 0.3 + 0.3 * Math.sin(t * 3 + i * 1.7);
+      ctx.fillStyle = `rgba(${rgb},${a})`;
+      ctx.fillRect(cx - w / 2 + Math.sin(t + i) * 8, y, w, 2);
+    }
+  },
+
+  _bioGlow(ctx, t) {
+    const L = this.L, U = HG.U;
+    for (const gl of this.glows) {
+      const y = L.horizonY + 10 + (L.pierTop - L.horizonY) * gl.v;
+      const x = ((gl.u * L.W + Math.sin(t * 0.4 + gl.ph) * 14) + L.W) % L.W;
+      const a = 0.25 + 0.35 * Math.max(0, Math.sin(t * 1.3 + gl.ph));
+      const r = 2 + gl.v * 3;
+      ctx.fillStyle = `hsla(${gl.hue},90%,70%,${a})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, U.TAU);
+      ctx.fill();
+    }
   },
 
   _cloud(ctx, x, y, s) {
@@ -197,9 +436,10 @@ HG.scene = {
     ctx.fillRect(0, pierTop - 6, W, 6);
 
     // 데크
+    const th = this.THEMES[this.theme];
     const wood = ctx.createLinearGradient(0, pierTop, 0, H);
-    wood.addColorStop(0, '#b98552');
-    wood.addColorStop(1, '#8a5c33');
+    wood.addColorStop(0, th.deck[0]);
+    wood.addColorStop(1, th.deck[1]);
     ctx.fillStyle = wood;
     ctx.fillRect(0, pierTop, W, H - pierTop);
     ctx.strokeStyle = 'rgba(70,40,15,0.45)';
@@ -218,7 +458,7 @@ HG.scene = {
       }
     }
     // 앞 모서리
-    ctx.fillStyle = '#6e4524';
+    ctx.fillStyle = th.edge;
     ctx.fillRect(0, pierTop, W, 7);
     // 계류 말뚝
     for (const bx of [22, W - 22]) {
