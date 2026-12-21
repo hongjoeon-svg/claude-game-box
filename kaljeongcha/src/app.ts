@@ -13,6 +13,8 @@ import { getSave, resetRecords, setSave, updateSave } from './game/store';
 import { OneButton } from './input';
 import { showInterstitial, showRewardedAd } from './platform/ads';
 import { purchase, restorePurchases } from './platform/iap';
+import { shareImage } from './platform/share';
+import { canvasToBlob, renderShareCard, shareText } from './share/card';
 import { drawScene } from './render/scene';
 import { THEMES, skinById } from './render/themes';
 import { readInsets, type View } from './render/view';
@@ -46,6 +48,7 @@ export class App implements AppApi {
   session: GameSession | null = null;
   lastResult: LastResult | null = null;
   private interstitialShown = false;
+  private shareBlob: Promise<Blob> | null = null;
   private overlay: HTMLElement | null = null;
   private debug: DebugPanel | null = null;
   private attract = { odo: 0, time: 0 };
@@ -99,6 +102,23 @@ export class App implements AppApi {
                   ? resultScreen(this)
                   : gameOverlay(() => this.pause());
     this.ui.append(el);
+    if (screen === 'result') this.prepareShareCard(el);
+  }
+
+  /** 결과 화면에 공유 카드 미리보기 + 공유용 PNG 준비 */
+  private prepareShareCard(el: HTMLElement): void {
+    const r = this.lastResult;
+    if (!r) return;
+    const line = lineById(r.summary.lineId);
+    const cv = renderShareCard(r.summary, line, this.save.lines[line.id], skinById(this.save.skin));
+    this.shareBlob = canvasToBlob(cv);
+    const slot = el.querySelector('.share-slot');
+    if (slot) {
+      const img = new Image();
+      img.alt = '공유 카드 미리보기';
+      img.src = cv.toDataURL('image/png');
+      slot.append(img);
+    }
   }
 
   private setOverlay(el: HTMLElement | null): void {
@@ -223,7 +243,16 @@ export class App implements AppApi {
   }
 
   async shareResult(): Promise<void> {
-    toast('공유 카드는 5단계에서 연결됩니다');
+    const r = this.lastResult;
+    if (!r || !this.shareBlob) return;
+    const line = lineById(r.summary.lineId);
+    try {
+      const blob = await this.shareBlob;
+      const out = await shareImage(blob, shareText(r.summary, line), `kaljeongcha-${line.id}.png`);
+      if (out === 'downloaded') toast('이미지를 저장하고 공유 문구를 복사했어요');
+    } catch {
+      toast('공유하지 못했어요');
+    }
   }
 
   click(): void {

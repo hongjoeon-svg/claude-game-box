@@ -652,10 +652,16 @@ body {
 .share-slot:empty {
   display: none;
 }
+.share-slot {
+  display: flex;
+  justify-content: center;
+}
 .share-slot img {
-  width: 100%;
+  width: 62%;
   border-radius: 14px;
   display: block;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transform: rotate(-2deg);
 }
 
 /* 게임 중 */
