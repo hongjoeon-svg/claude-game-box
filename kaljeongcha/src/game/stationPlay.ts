@@ -25,6 +25,7 @@ export interface StationSetup {
 }
 
 export type Phase = 'run' | 'settle' | 'doors' | 'done';
+export type StationEvent = 'stopped' | 'result' | 'stumble' | 'emergency' | null;
 
 const TM = CONFIG.timing;
 
@@ -49,6 +50,8 @@ export class StationPlay {
   /** 급정거 승객 연출 0→1 */
   stumble = 0;
   stumbleFired = false;
+  /** ATC 비상제동 작동 */
+  emergency = false;
   private acc = 0;
   private prevCombo: number;
 
@@ -92,18 +95,23 @@ export class StationPlay {
   }
 
   /**
-   * @returns 이번 프레임에 생긴 일 ('stopped' | 'result' | 'stumble' | null)
+   * @returns 이번 프레임에 생긴 일
    */
-  update(dt: number, braking: boolean, viewLeft: number, viewRight: number): 'stopped' | 'result' | 'stumble' | null {
+  update(dt: number, braking: boolean, viewLeft: number, viewRight: number): StationEvent {
     this.time += dt;
-    let event: 'stopped' | 'result' | 'stumble' | null = null;
+    let event: StationEvent = null;
     if (this.phase === 'run') {
       this.acc += dt;
       const step = tuning.fixedStep;
       while (this.acc >= step) {
         this.acc -= step;
         const x0 = this.train.x;
-        const stopped = stepTrain(this.train, braking, this.params, step);
+        if (!this.emergency && this.train.x > CONFIG.judge.overrunEmergencyM) {
+          this.emergency = true;
+          this.train.brake = 1;
+          event = 'emergency';
+        }
+        const stopped = stepTrain(this.train, braking || this.emergency, this.params, step);
         this.odometer += this.train.x - x0;
         if (stopped) {
           this.phase = 'settle';

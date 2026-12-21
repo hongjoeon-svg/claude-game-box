@@ -23,6 +23,8 @@ export interface SessionHooks {
   onResult?(rec: StationRecord, s: ScoreResult): void;
   /** 급정거 승객 */
   onStumble?(): void;
+  /** 정지선 한참 지나침 → ATC 비상제동 */
+  onEmergency?(): void;
   /** 실패: 광고 보고 다시 / 계속 선택 대기 (UI 가 retryStation() 또는 continueAfterFail() 호출) */
   onFailChoice?(canRetry: boolean, aborted: boolean): void;
   /** 노선 끝 (완주 또는 운행 중지) */
@@ -82,6 +84,7 @@ export class GameSession {
       const [l, r] = resultViewRange(view);
       const ev = p.update(dt, braking, l, r);
       if (ev === 'stopped') this.hooks.onStop?.(p.judgement!);
+      if (ev === 'emergency') this.hooks.onEmergency?.();
       if (ev === 'stumble') {
         this.shakeT = CONFIG.modifiers.stumbleShakeSec;
         p.bubbles.push({ x: p.train.x - 12, h: 4.4, text: STUMBLE_LINES[Math.floor(Math.random() * STUMBLE_LINES.length)], t: 0, life: 1.3 });
@@ -213,7 +216,7 @@ export class GameSession {
       brake: p.train.brake,
       remaining: p.remaining,
       progress: p.progress,
-      showHint: !this.pressedOnce && this.run.index === 0,
+      showHint: !this.pressedOnce && this.run.index === 0 && p.phase === 'run',
       lineName: line.name,
       lineColor: line.color,
       stationName: def ? def.name : '',
@@ -224,8 +227,9 @@ export class GameSession {
       tags,
       tolScale: p.setup.tolScale,
       time: p.time,
-      banner:
-        bannerAlpha > 0 && p.phase === 'run'
+      banner: p.emergency && p.phase === 'run'
+        ? { text: '🚨 ATC 비상제동', sub: '정지선을 한참 지나쳤어요', alpha: 1 }
+        : bannerAlpha > 0 && p.phase === 'run'
           ? {
               text: `이번 역은 ${def.name}`,
               sub: tags.length ? tags.join('   ') : `${p.setup.speedKmh}km/h 진입 · 정지선에 딱!`,
