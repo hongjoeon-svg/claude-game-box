@@ -1,0 +1,20 @@
+{
+  "name": "kaljeongcha",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "칼정차 기관사 — 브레이크 버튼 하나로 열차를 정지선에 세우는 원버튼 타이밍 게임",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:site": "npm run build -- --outDir play --emptyOutDir"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  }
+}

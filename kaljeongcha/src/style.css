@@ -1,0 +1,149 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --bg: #14181f;
+  --panel: #1f2530;
+  --panel2: #283041;
+  --text: #f4f6f9;
+  --muted: #9aa5b5;
+  --yellow: #ffd400;
+  --green: #2bd47d;
+  --red: #ff4d5e;
+  --orange: #ff9b3d;
+  --font: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic',
+    system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  /* PC 브라우저에서는 폰 비율로 가운데 */
+  max-width: min(100vw, 520px);
+  overflow: hidden;
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  display: block;
+}
+
+#ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#ui > * {
+  pointer-events: auto;
+}
+
+#safe-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+#rotate-hint {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 800;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 폰을 가로로 눕혔을 때만 (태블릿/PC 는 그대로) */
+@media (orientation: landscape) and (max-height: 500px) {
+  #rotate-hint {
+    display: flex;
+  }
+}
+
+/* ---------------- 디버그 패널 ---------------- */
+.debug {
+  position: absolute;
+  right: calc(6px + var(--safe-right));
+  top: calc(60px + var(--safe-top));
+  width: 220px;
+  max-height: 70vh;
+  overflow: auto;
+  background: rgba(10, 12, 18, 0.86);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #dfe6ee;
+  z-index: 50;
+}
+.debug.collapsed .debug-body {
+  display: none;
+}
+.debug h4 {
+  margin: 0;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+.debug label {
+  display: block;
+  margin-top: 6px;
+}
+.debug label span {
+  float: right;
+  color: var(--yellow);
+}
+.debug input[type='range'] {
+  width: 100%;
+}
+.debug button {
+  margin-top: 8px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: #3a4458;
+  color: #fff;
+  font-weight: 700;
+}
+.debug .info {
+  margin-top: 6px;
+  color: #a9f5c4;
+  white-space: pre;
+  font-family: ui-monospace, Menlo, monospace;
+}
