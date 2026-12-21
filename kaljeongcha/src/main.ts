@@ -1,13 +1,13 @@
 // =====================================================================
-//  1단계 프로토타입: 열차 물리(속도·감속·관성)만 — 손맛 확인용
-//  화면을 누르고 있으면 브레이크. 정차하면 오차 표시 → 탭해서 다시
+//  2단계: 판정 + 역 1개 루프
+//  화면을 누르고 있으면 브레이크 → 정차 → 오차 판정·점수·콤보 → 문 열림·승객 반응 → 다음 판
 // =====================================================================
 import './style.css';
 import { CONFIG, kmh, tuning } from './config';
 import { predictStopX } from './core/train';
-import { StationPlay } from './game/stationPlay';
+import { StationPlay, type StationSetup } from './game/stationPlay';
 import { OneButton } from './input';
-import { updateCamera } from './render/camera';
+import { resultViewRange, updateCamera } from './render/camera';
 import { drawHud } from './render/hud';
 import { drawScene, type SceneState } from './render/scene';
 import { THEMES, skinById } from './render/themes';
@@ -37,17 +37,31 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-let play = new StationPlay({ speedKmh: tuning.testSpeedKmh, brakeMult: 1, massMult: 1 });
+let seed = 1;
+function testSetup(): StationSetup {
+  return {
+    speedKmh: tuning.testSpeedKmh, brakeMult: 1, massMult: 1, tolScale: 1,
+    rain: false, crowd: false, shortPlatform: false, stumbleAtM: null, seed: seed++,
+  };
+}
+
+let score = 0;
+let combo = 0;
+let play = new StationPlay(testSetup(), combo);
 let pressedOnce = false;
+let resultT = 0;
+let fade = 0; // 0~1 암전
+let advancing = false;
 
 function restart(): void {
-  play = new StationPlay({ speedKmh: tuning.testSpeedKmh, brakeMult: 1, massMult: 1 });
+  play = new StationPlay(testSetup(), combo);
   updateCamera(view, play.train.x, 0);
+  resultT = 0;
 }
 
 input.onPress = () => {
   pressedOnce = true;
-  if (play.phase === 'stopped' && play.stoppedFor > 0.8) restart();
+  if (play.showingResult) play.skip();
 };
 
 let last = performance.now();
@@ -55,11 +69,28 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const braking = input.down && play.phase === 'run';
-  play.update(dt, braking);
-  if (play.phase === 'stopped') play.doorOpen = Math.min(1, Math.max(0, (play.stoppedFor - 0.4) * 2));
-  updateCamera(view, play.train.x, dt);
+  const [viewLeft, viewRight] = resultViewRange(view);
+  const ev = play.update(dt, braking, viewLeft, viewRight);
+  if (ev === 'result') {
+    score += play.score!.points;
+    combo = play.score!.combo;
+    resultT = 0;
+  }
+  if (play.showingResult) resultT += dt;
 
-  const err = play.train.x * 100; // cm, 양수 = 지나침
+  // 다음 판으로 (암전 → 새 역)
+  if (play.readyToAdvance && !advancing) advancing = true;
+  if (advancing) {
+    fade = Math.min(1, fade + dt / CONFIG.timing.fade);
+    if (fade >= 1) {
+      advancing = false;
+      restart();
+    }
+  } else fade = Math.max(0, fade - dt / CONFIG.timing.fade);
+
+  updateCamera(view, play.train.x, dt, Math.min(1, play.phase === 'run' ? 0 : play.stoppedFor / 0.6));
+  view.shakeX = Math.sin(play.time * 28) * play.jolt * view.ppm;
+
   const scene: SceneState = {
     time: play.time,
     theme: THEMES.city,
@@ -69,16 +100,16 @@ function frame(now: number): void {
     trainV: play.train.v,
     brake: play.train.brake,
     doorOpen: play.doorOpen,
-    crowd: false,
-    rain: 0,
-    shortPlatform: false,
+    crowd: play.setup.crowd,
+    rain: play.setup.rain ? 1 : 0,
+    shortPlatform: play.setup.shortPlatform,
     stationName: '시험역',
     nextName: '시험역',
     lineName: '시운전',
     showStation: true,
     people: play.people,
     bubbles: play.bubbles,
-    stumble: 0,
+    stumble: play.stumble,
     odometer: play.odometer,
   };
 
@@ -93,23 +124,21 @@ function frame(now: number): void {
     showHint: !pressedOnce,
     lineName: '시운전',
     lineColor: '#2bb673',
-    stationName: '1단계 · 물리 시험',
+    stationName: '2단계 · 판정 시험',
     stationIndex: 0,
     stationCount: 1,
-    score: 0,
-    combo: 0,
+    score,
+    combo,
     tags: [],
-    tolScale: 1,
+    tolScale: play.setup.tolScale,
     time: play.time,
-    banner:
-      play.phase === 'stopped'
-        ? {
-            text: `${Math.abs(err) < 1 ? '0' : Math.round(Math.abs(err))}cm ${err > 0 ? '지나침' : err < 0 ? '못 미침' : ''}`,
-            sub: play.stoppedFor > 0.8 ? '탭해서 다시' : '정차!',
-            alpha: Math.min(1, play.stoppedFor * 4),
-          }
-        : null,
+    banner: null,
+    result: play.showingResult && play.judgement && play.score ? { j: play.judgement, s: play.score, t: resultT } : null,
   });
+  if (fade > 0) {
+    ctx.fillStyle = `rgba(8,10,14,${fade})`;
+    ctx.fillRect(0, 0, view.W, view.H);
+  }
 
   if (debug) {
     const pred = predictStopX(play.train, play.params);
@@ -129,5 +158,4 @@ requestAnimationFrame(frame);
 
 // 콘솔/자동 테스트에서 상태 확인용
 (window as unknown as { __kal: unknown }).__kal = { get play() { return play; } };
-// 콘솔에서 바로 확인할 수 있게
 (window as unknown as { CONFIG: typeof CONFIG }).CONFIG = CONFIG;

@@ -1,7 +1,15 @@
 // =====================================================================
 //  게임 화면 HUD (캔버스): 속도계, 브레이크 단계, 남은 거리 + 정밀 눈금자, 상단 정보
 // =====================================================================
+import { GRADE_COLOR, GRADE_LABEL, failText, formatCm, type Judgement, type ScoreResult } from '../core/judge';
 import type { View } from './view';
+
+export interface ResultHud {
+  j: Judgement;
+  s: ScoreResult;
+  /** 표시 후 경과 초 */
+  t: number;
+}
 
 export interface HudState {
   speedKmh: number;
@@ -26,6 +34,7 @@ export interface HudState {
   time: number;
   /** 0~1: 변수 배너/다음 역 안내 */
   banner: { text: string; sub: string; alpha: number } | null;
+  result: ResultHud | null;
 }
 
 export const BOTTOM_PANEL = 150;
@@ -165,6 +174,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, v: View, h: HudState): vo
     ctx.globalAlpha = 1;
   }
 
+  if (h.result) drawResult(ctx, v, h.result);
+
   // 배너 (다음 역 안내 / 변수 경고)
   if (h.banner && h.banner.alpha > 0) {
     const b = h.banner;
@@ -293,4 +304,80 @@ function drawRuler(ctx: CanvasRenderingContext2D, cx: number, cy: number, width:
   ctx.closePath();
   ctx.fill();
   ctx.fillRect(tx - 1, cy - 7, 2, 14);
+}
+
+/** 역 정차 결과: 오차 cm 를 크게 */
+function drawResult(ctx: CanvasRenderingContext2D, v: View, r: ResultHud): void {
+  const W = v.W;
+  const cx = W / 2;
+  const cy = v.insets.top + v.H * 0.27;
+  const t = r.t;
+  const pop = t < 0.18 ? 0.6 + (t / 0.18) * 0.55 : t < 0.3 ? 1.15 - ((t - 0.18) / 0.12) * 0.15 : 1;
+  const col = GRADE_COLOR[r.j.grade];
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // 칼정차: 빛줄기
+  if (r.j.grade === 'kal') {
+    ctx.save();
+    ctx.rotate(t * 0.6);
+    ctx.fillStyle = 'rgba(255,212,0,0.16)';
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate((Math.PI * 2) / 12);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-18, -W);
+      ctx.lineTo(18, -W);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.scale(pop, pop);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  // 등급
+  const label = r.j.grade === 'fail' ? failText(r.j) : GRADE_LABEL[r.j.grade];
+  ctx.font = `900 ${r.j.grade === 'kal' ? 40 : 30}px ` + FONT;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(10,12,18,0.85)';
+  ctx.strokeText(label, 0, -46);
+  ctx.fillStyle = col;
+  ctx.fillText(label, 0, -46);
+
+  // 오차 cm (가장 크게)
+  const cm = formatCm(r.j.absCm);
+  ctx.font = '900 76px ' + FONT;
+  ctx.lineWidth = 10;
+  ctx.strokeText(cm, 0, 18);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(cm, 0, 18);
+
+  // 방향
+  ctx.font = '800 15px ' + FONT;
+  ctx.lineWidth = 5;
+  const dir = r.j.side === 'exact' ? '정확히 정지선' : r.j.side === 'over' ? '정지선 지나침 ▶' : '◀ 정지선 못 미침';
+  ctx.strokeText(dir, 0, 68);
+  ctx.fillStyle = '#dfe6ee';
+  ctx.fillText(dir, 0, 68);
+
+  // 점수 / 콤보
+  if (r.s.points > 0) {
+    ctx.font = '900 22px ' + FONT;
+    const txt = `+${r.s.points.toLocaleString('ko-KR')}`;
+    ctx.strokeText(txt, 0, 100);
+    ctx.fillStyle = col;
+    ctx.fillText(txt, 0, 100);
+  }
+  if (r.s.combo >= 2) {
+    ctx.font = '900 16px ' + FONT;
+    const txt = `🔥 ${r.s.combo}연속 칼정차 ×${r.s.multiplier.toFixed(2).replace(/0$/, '')}`;
+    ctx.strokeText(txt, 0, 128);
+    ctx.fillStyle = '#ffd400';
+    ctx.fillText(txt, 0, 128);
+  }
+  ctx.restore();
 }
