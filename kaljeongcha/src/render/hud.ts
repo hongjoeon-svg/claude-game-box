@@ -166,9 +166,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, v: View, h: HudState): vo
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#9aa5b5';
   ctx.font = '700 11px ' + FONT;
-  ctx.fillText(h.remaining >= 0 ? '정지선까지' : '정지선 지나침', mx, panelY + 16);
+  ctx.fillText(h.result ? '정차 위치' : h.remaining >= 0 ? '정지선까지' : '정지선 지나침', mx, panelY + 16);
   const near = Math.abs(h.remaining) < 1;
-  ctx.fillStyle = h.remaining < 0 ? '#ff6b6b' : near ? '#ffd400' : '#ffffff';
+  ctx.fillStyle = h.result ? GRADE_COLOR[h.result.j.grade] : h.remaining < 0 ? '#ff6b6b' : near ? '#ffd400' : '#ffffff';
   ctx.font = `900 ${near ? 34 : 30}px ` + FONT;
   ctx.fillText(formatDistance(h.remaining), mx, panelY + 46);
 

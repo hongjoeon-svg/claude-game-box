@@ -14,7 +14,8 @@ async function boot(): Promise<void> {
   app.start();
   const q = new URLSearchParams(location.search).get('line');
   const line = LINES.find((l) => l.id === q);
-  if (line) app.startLine(line.id);
+  // 개발 서버에서는 잠긴 노선도 바로 (튜닝용). 배포 빌드에서는 잠금 지킴
+  if (line) app.startLine(line.id, import.meta.env.DEV);
   else app.show('title');
 
   // 콘솔/자동 테스트에서 상태 확인용

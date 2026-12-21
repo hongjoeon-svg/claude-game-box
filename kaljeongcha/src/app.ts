@@ -1,6 +1,7 @@
 // =====================================================================
 //  앱: 화면 전환 + 게임 루프 + 저장 연결
 // =====================================================================
+import { sfx } from './audio/sfx';
 import { CONFIG, kmh } from './config';
 import { GRADE_EMOJI } from './core/judge';
 import type { LineSummary } from './core/run';
@@ -12,6 +13,17 @@ import { GameSession } from './game/session';
 import { getSave, resetRecords, setSave, updateSave } from './game/store';
 import { OneButton } from './input';
 import { showInterstitial, showRewardedAd } from './platform/ads';
+import {
+  hapticBrake,
+  hapticEmergency,
+  hapticFail,
+  hapticGood,
+  hapticKal,
+  hapticStop,
+  hapticStumble,
+  hapticTap,
+  setHapticsEnabled,
+} from './platform/haptics';
 import { purchase, restorePurchases } from './platform/iap';
 import { shareImage } from './platform/share';
 import { canvasToBlob, renderShareCard, shareText } from './share/card';
@@ -59,15 +71,30 @@ export class App implements AppApi {
     this.ctx = this.canvas.getContext('2d', { alpha: false })!;
     this.ui = document.getElementById('ui') as HTMLDivElement;
     this.input = new OneButton(this.canvas);
-    this.input.onPress = () => this.session?.notePress();
+    this.input.onPress = () => {
+      sfx.unlock();
+      const s = this.session;
+      if (!s) return;
+      if (s.state === 'play' && s.play.phase === 'run' && !s.paused) {
+        sfx.brakeOn();
+        hapticBrake();
+      }
+      s.notePress();
+    };
+    // iOS: 첫 터치 때 오디오 잠금 해제 (메뉴 버튼 포함)
+    document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+    this.applySettings();
     if (new URLSearchParams(location.search).has('debug')) {
       this.debug = new DebugPanel(document.getElementById('app')!, () => {
-        if (this.session) this.startLine(this.session.run.line.id);
+        if (this.session) this.startLine(this.session.run.line.id, true);
       });
     }
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.screen === 'game' && this.session && !this.session.paused) this.pause();
+      if (document.hidden) {
+        if (this.screen === 'game' && this.session && !this.session.paused) this.pause();
+        sfx.suspend();
+      }
     });
     this.resize();
   }
@@ -127,13 +154,41 @@ export class App implements AppApi {
     if (el) this.ui.append(el);
   }
 
-  startLine(id: LineId): void {
-    if (!isLineUnlocked(this.save, id)) return;
+  /** force: 개발용 ?line= 주소로 잠긴 노선도 바로 시작 */
+  startLine(id: LineId, force = false): void {
+    if (!force && !isLineUnlocked(this.save, id)) return;
     const line = lineById(id);
     this.show('game');
     this.input.reset();
     this.input.enabled = true;
     this.session = new GameSession(line, skinById(this.save.skin), {
+      onStationStart: () => sfx.announce(),
+      onStop: () => {
+        sfx.airRelease();
+        hapticStop();
+      },
+      onResult: (rec, sc) => {
+        sfx.doors();
+        if (rec.grade === 'kal') {
+          sfx.kal(sc.combo);
+          hapticKal();
+        } else if (rec.grade === 'good') {
+          sfx.good();
+          hapticGood();
+        } else if (rec.grade === 'meh') sfx.meh();
+        else {
+          sfx.fail();
+          hapticFail();
+        }
+      },
+      onStumble: () => {
+        sfx.stumble();
+        hapticStumble();
+      },
+      onEmergency: () => {
+        sfx.emergency();
+        hapticEmergency();
+      },
       onFailChoice: (canRetry, aborted) => this.onFailChoice(canRetry, aborted),
       onLineEnd: (sum) => this.onLineEnd(sum),
     });
@@ -195,7 +250,7 @@ export class App implements AppApi {
           this.input.reset();
           this.input.enabled = true;
         },
-        () => (this.click(), this.startLine(s.run.line.id)),
+        () => (this.click(), this.startLine(s.run.line.id, true)),
         () => (this.click(), this.show('title')),
       ),
     );
@@ -206,6 +261,13 @@ export class App implements AppApi {
   // ------------------------------------------------------------------
   setSetting(key: keyof Settings, v: boolean): void {
     updateSave((s) => (s.settings[key] = v));
+    this.applySettings();
+    if (v) this.click();
+  }
+
+  private applySettings(): void {
+    sfx.setEnabled(this.save.settings.sound);
+    setHapticsEnabled(this.save.settings.haptics);
   }
 
   async resetRecords(): Promise<void> {
@@ -256,7 +318,8 @@ export class App implements AppApi {
   }
 
   click(): void {
-    /* 6단계: 효과음 */
+    sfx.click();
+    hapticTap();
   }
 
   // ------------------------------------------------------------------
@@ -267,7 +330,7 @@ export class App implements AppApi {
     const v = this.view;
     v.W = r.width;
     v.H = r.height;
-    v.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    v.dpr = Math.min(window.devicePixelRatio || 1, CONFIG.render.maxDpr);
     v.insets = readInsets();
     this.canvas.width = Math.round(v.W * v.dpr);
     this.canvas.height = Math.round(v.H * v.dpr);
@@ -286,6 +349,9 @@ export class App implements AppApi {
   private tick(dt: number): void {
     const { ctx, view } = this;
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    const s = this.session;
+    const driving = this.screen === 'game' && !!s && !s.paused && (s.state === 'play' || s.state === 'failChoice');
+    sfx.drive(driving ? s!.play.train.v : 0, driving ? s!.play.train.brake : 0, s ? s.odometer : 0, driving);
     if (this.screen === 'game' && this.session) {
       this.session.update(dt, this.input, view);
       // update 안에서 노선이 끝나면 결과 화면으로 넘어가며 session 이 비워짐

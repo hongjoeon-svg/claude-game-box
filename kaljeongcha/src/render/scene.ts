@@ -288,7 +288,7 @@ function drawAirportSide(ctx: CanvasRenderingContext2D, x: number, base: number,
     }
   }
   // 하늘의 비행기 (가끔)
-  if (f.kind === 3 && s.rain < 0.5) {
+  if (f.kind === 3 && f.seed % 4 === 0 && s.rain < 0.5) {
     const px = ((x + s.time * 30) % (ctx.canvas.width)) | 0;
     const py = base - 200 * unit - (f.seed % 60);
     ctx.fillStyle = '#e8ecff';
@@ -833,7 +833,7 @@ function drawPeople(ctx: CanvasRenderingContext2D, v: View, s: SceneState): void
     const a = Math.min(1, b.t * 6, (b.life - b.t) * 3);
     if (a <= 0) continue;
     const py = sy(v, b.h) - b.t * 10;
-    bubble(ctx, px, py, b.text, a, Math.max(12, Math.min(20, ppm * 0.5)));
+    bubble(ctx, px, py, b.text, a, Math.max(12, Math.min(20, ppm * 0.5)), v.W);
   }
 }
 
@@ -891,18 +891,21 @@ function drawPerson(ctx: CanvasRenderingContext2D, x: number, feet: number, ppm:
   ctx.fillRect(x - 0.15 * ppm + sway, hy - 0.03 * ppm, 0.3 * ppm, 0.1 * ppm);
 }
 
-function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, alpha: number, size: number): void {
+function bubble(ctx: CanvasRenderingContext2D, tipX: number, y: number, text: string, alpha: number, size: number, screenW: number): void {
   ctx.globalAlpha = alpha;
   ctx.font = `800 ${size}px system-ui, -apple-system, sans-serif`;
   const w = ctx.measureText(text).width + size;
   const h = size * 1.7;
+  // 말풍선 몸통은 화면 안으로 (꼬리는 사람 머리 위 그대로)
+  const x = Math.max(w / 2 + 6, Math.min(screenW - w / 2 - 6, tipX));
   ctx.fillStyle = '#ffffff';
   roundRect(ctx, x - w / 2, y - h, w, h, h / 2);
   ctx.fill();
+  const tx = Math.max(x - w / 2 + 12, Math.min(x + w / 2 - 12, tipX));
   ctx.beginPath();
-  ctx.moveTo(x - 5, y - 1);
-  ctx.lineTo(x + 5, y - 1);
-  ctx.lineTo(x, y + 7);
+  ctx.moveTo(tx - 5, y - 1);
+  ctx.lineTo(tx + 5, y - 1);
+  ctx.lineTo(tx, y + 7);
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.15)';

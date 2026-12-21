@@ -9,6 +9,7 @@ import { STUMBLE_LINES } from '../data/text';
 import type { OneButton } from '../input';
 import { resultViewRange, updateCamera } from '../render/camera';
 import { drawHud } from '../render/hud';
+import { Fx } from '../render/fx';
 import { drawScene } from '../render/scene';
 import { THEMES, type Skin } from '../render/themes';
 import type { View } from '../render/view';
@@ -49,6 +50,8 @@ export class GameSession {
   private retriedIndex = new Set<number>();
   private pressedOnce = false;
   private afterFade: (() => void) | null = null;
+  private fx = new Fx();
+  private pendingBurst = false;
 
   constructor(line: LineDef, skin: Skin, hooks: SessionHooks, seed = Date.now()) {
     this.run = new LineRun(line, seed);
@@ -93,6 +96,7 @@ export class GameSession {
       if (ev === 'result') {
         const rec = this.run.record(p.judgement!, p.score!);
         this.resultT = 0;
+        if (rec.grade === 'kal') this.pendingBurst = true;
         this.hooks.onResult?.(rec, p.score!);
       }
       if (p.showingResult) this.resultT += dt;
@@ -122,6 +126,12 @@ export class GameSession {
       this.fade = Math.max(0, this.fade - dt / CONFIG.timing.fade);
     }
     this.shakeT = Math.max(0, this.shakeT - dt);
+    this.fx.update(dt);
+  }
+
+  /** 지금까지 달린 거리 (효과음 레일 이음매용) */
+  get odometer(): number {
+    return this.odometerBase + this.play.odometer;
   }
 
   private fadeThen(fn: () => void): void {
@@ -240,6 +250,12 @@ export class GameSession {
       fails: this.run.fails,
       maxFails: CONFIG.run.maxFails,
     });
+
+    if (this.pendingBurst) {
+      this.pendingBurst = false;
+      this.fx.burst(view.W / 2, view.insets.top + view.H * 0.27, 90);
+    }
+    this.fx.draw(ctx, view.W, view.H);
 
     if (this.fade > 0) {
       ctx.fillStyle = `rgba(8,10,14,${this.fade})`;
