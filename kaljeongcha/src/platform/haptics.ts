@@ -1,7 +1,7 @@
 // =====================================================================
 //  진동(햅틱) 연결 지점
 //  웹: navigator.vibrate (안드로이드 크롬만 지원, iOS 사파리는 조용히 무시)
-//  iOS 앱: Capacitor Haptics (7단계에서 native() 안에서 연결)
+//  iOS 앱: Capacitor Haptics — src/platform/native.ts 가 setNativeHaptics() 로 연결
 //
 //  게임 코드는 아래 hapticXxx() 만 부릅니다 — 진동 방식을 바꿔도 게임 코드는 그대로.
 // =====================================================================
@@ -14,10 +14,7 @@ export function setHapticsEnabled(on: boolean): void {
   enabled = on;
 }
 
-/**
- * 네이티브 햅틱 구현 자리. null 을 돌려주면 웹 진동으로 대체.
- * (7단계: Capacitor 앱 안에서는 @capacitor/haptics 로 연결됨 → src/platform/native.ts)
- */
+/** 네이티브 햅틱 구현 (Capacitor 앱 안에서만 설정됨). 없으면 웹 진동으로 대체 */
 export interface NativeHaptics {
   impact(style: ImpactStyle): void;
   notify(type: NotifyType): void;

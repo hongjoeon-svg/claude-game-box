@@ -1,17 +1,35 @@
 // =====================================================================
-//  공유: Web Share API (이미지 + 문구) → 안 되면 이미지 다운로드 + 문구 복사
-//
-//  ★ Capacitor 교체 지점 (README "7단계")
-//    iOS 앱 웹뷰에서는 파일 공유가 안 될 수 있어서 네이티브 공유 시트를 권장:
-//      import { Filesystem, Directory } from '@capacitor/filesystem';
-//      import { Share } from '@capacitor/share';
-//      const { uri } = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache });
-//      await Share.share({ text, files: [uri] });
+//  공유
+//  - iOS 앱(Capacitor): PNG 를 캐시 폴더에 저장 → 네이티브 공유 시트 (@capacitor/share)
+//  - 웹: Web Share API (이미지 + 문구) → 안 되면 이미지 다운로드 + 문구 복사
 // =====================================================================
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { isNative } from './native';
 
 export type ShareOutcome = 'shared' | 'cancelled' | 'downloaded';
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function shareNative(blob: Blob, text: string, filename: string): Promise<ShareOutcome> {
+  const { uri } = await Filesystem.writeFile({ path: filename, data: await blobToBase64(blob), directory: Directory.Cache });
+  try {
+    await Share.share({ text, files: [uri], dialogTitle: '칼정차 기록 공유' });
+    return 'shared';
+  } catch {
+    return 'cancelled'; // 사용자가 공유 시트를 닫음
+  }
+}
+
 export async function shareImage(blob: Blob, text: string, filename: string): Promise<ShareOutcome> {
+  if (isNative()) return shareNative(blob, text, filename);
   const file = new File([blob], filename, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {

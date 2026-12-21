@@ -10,11 +10,24 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:site": "npm run build -- --outDir play --emptyOutDir"
+    "build:site": "npm run build -- --outDir play --emptyOutDir",
+    "ios:add": "npm run build && cap add ios",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios:open": "cap open ios",
+    "ios": "npm run build && cap sync ios && cap open ios"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "typescript": "5.9.3",
     "vite": "7.3.8",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3"
   }
 }

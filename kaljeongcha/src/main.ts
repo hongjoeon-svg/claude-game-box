@@ -7,8 +7,10 @@ import { App } from './app';
 import { CONFIG } from './config';
 import { LINES } from './data/lines';
 import { loadSave } from './game/store';
+import { initNative } from './platform/native';
 
 async function boot(): Promise<void> {
+  initNative();
   await loadSave();
   const app = new App();
   app.start();
