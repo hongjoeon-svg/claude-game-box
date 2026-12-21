@@ -35,6 +35,8 @@ export interface HudState {
   /** 0~1: 변수 배너/다음 역 안내 */
   banner: { text: string; sub: string; alpha: number } | null;
   result: ResultHud | null;
+  fails: number;
+  maxFails: number;
 }
 
 export const BOTTOM_PANEL = 150;
@@ -102,6 +104,15 @@ export function drawHud(ctx: CanvasRenderingContext2D, v: View, h: HudState): vo
     ctx.fillText(`🔥 칼정차 ${h.combo}연속`, W - pad - 52, ty + 34);
   }
   ctx.shadowBlur = 0;
+  // 실패 램프 (●●○ — 다 차면 운행 중지)
+  for (let i = 0; i < h.maxFails; i++) {
+    const lx = W - pad - 52 - i * 14;
+    const ly = ty + (h.combo >= 2 ? 50 : 34);
+    ctx.beginPath();
+    ctx.arc(lx - 5, ly, 5, 0, Math.PI * 2);
+    ctx.fillStyle = i < h.fails ? '#ff4d5e' : 'rgba(255,255,255,0.25)';
+    ctx.fill();
+  }
 
   // 변수 태그
   let tx = pad;
