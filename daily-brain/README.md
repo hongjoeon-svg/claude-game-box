@@ -148,6 +148,7 @@ npm run build:site   # play/ 에 빌드 (게임박스 사이트용)
 daily-brain/
 ├─ index.html                  # 세로 고정, safe-area(viewport-fit=cover)
 ├─ capacitor.config.json       # iOS 래핑 설정 (webDir: dist)
+├─ ios/                        # Xcode 프로젝트 (Capacitor 9, SPM)
 ├─ scripts/verify-questions.js # 문제 은행 검증
 ├─ src/
 │  ├─ main.ts / app.ts         # 앱 상태·화면 전환
@@ -158,7 +159,7 @@ daily-brain/
 │  │  └─ progress.ts           # 연속 출석, 통계
 │  ├─ game/                    # 세션(타이머/힌트), 저장 데이터, 개발자 모드 시계
 │  ├─ platform/                # ★ 네이티브 연결 지점 (아래 표)
-│  ├─ monetization/            # ★ 광고·구독 연결 지점
+│  ├─ monetization/            # ★ 광고(AdMob)·구독(RevenueCat) + config.ts
 │  ├─ ui/                      # 화면(home/quiz/result/stats/archive/settings), SVG 아트, 결과 이미지 카드
 │  └─ data/questions.json
 └─ tests/
@@ -166,79 +167,99 @@ daily-brain/
 
 ## 네이티브 연결 지점
 
-모든 플러그인은 `window.Capacitor.Plugins`에서 **런타임에만** 꺼내 씁니다(`src/platform/capacitor.ts`의 `nativePlugin()`). 그래서 지금은 `@capacitor/*` 패키지 없이도 웹에서 동작하고, iOS에서 플러그인을 설치하면 코드 수정 없이 네이티브로 바뀝니다.
+`src/platform/capacitor.ts`의 `nativePlugin()`이 앱 안에서만 `registerPlugin()`으로 네이티브 플러그인에 연결합니다. 웹(게임박스 사이트)에서는 항상 `null`이라 웹 대체 동작을 씁니다.
 
-| 파일 | 함수 | 웹 동작 | iOS(Capacitor) 동작 |
+| 파일 | 함수 | 웹 동작 | iOS 앱 동작 |
 |---|---|---|---|
 | `platform/storage.ts` | `createStore()` | localStorage (막혀 있으면 메모리) | `@capacitor/preferences` |
 | `platform/haptics.ts` | `hapticSuccess()` / `hapticError()` / `hapticTap()` | `navigator.vibrate` | `@capacitor/haptics` (정답=가벼운 성공, 오답=짧은 오류 진동) |
 | `platform/notifications.ts` | `scheduleDailyReminder('08:30')` / `cancelDailyReminder()` | 없음(설정에 안내 표시) | `@capacitor/local-notifications` 매일 반복 — "오늘의 뇌풀기 도착 ☕ 3분이면 끝나요." |
 | `platform/share.ts` | `shareText()` / `shareImage()` | Web Share API → 실패 시 클립보드 복사 + 토스트 | `@capacitor/share` |
-| `monetization/ads.ts` | `showRewardedAd()` / `showBanner()` / `hideBanner()` | 3초짜리 가짜 광고 화면 / 아무것도 안 함 | TODO: AdMob 등 연결 |
-| `monetization/purchases.ts` | `purchaseSubscription()` / `restorePurchases()` / `isSubscribed()` | 실패(개발자 모드에선 성공) | TODO: StoreKit/RevenueCat 연결 |
+| `monetization/ads.ts` | `showRewardedAd()` / `showBanner()` / `hideBanner()` | 3초 대기 화면 / 배너 없음 | **AdMob** (`@capacitor-community/admob`) 보상형 광고·하단 배너 |
+| `monetization/purchases.ts` | `purchaseSubscription()` / `restorePurchases()` / `refreshSubscription()` | "iOS 앱에서 할 수 있어요" 안내 (개발자 모드에선 바로 성공) | **RevenueCat** (`@revenuecat/purchases-capacitor`) 자동 갱신 구독 |
 
 > 요청하신 `ads.js`는 프로젝트가 TypeScript라 `src/monetization/ads.ts`로 만들었습니다. 함수 이름(`showRewardedAd`, `showBanner`)은 그대로입니다.
 
 ---
 
+## 광고·구독
+
+### 동작
+
+- **보상형 광고**(AdMob): 퀴즈 힌트(오답 2개 지우기)와 지난 문제 하루 열기. 광고가 떠 있는 동안은 퀴즈 타이머가 멈추고, 사용자가 광고를 **닫은 뒤에** 보상이 적용됩니다. 끝까지 안 보면 "광고를 끝까지 봐야…", 광고를 못 불러오면 "잠시 후 다시 시도해 주세요".
+- **배너**(AdMob 적응형 배너): 결과 화면 하단에만. 배너 높이만큼 화면 아래 여백(`--banner-h`)을 자동으로 늘려 버튼을 가리지 않습니다. 구독자에게는 보이지 않습니다.
+- **앱 시작 시**: Google 동의 화면(유럽 등 필요한 지역만) → iOS 추적 허용(ATT) 요청 → AdMob 초기화. 실패해도 게임은 그대로 돌아갑니다.
+- **구독 '뇌풀기 플러스'**(RevenueCat): 지난 문제 전체 열기 + 배너 제거. 잠금 시트에 스토어 가격(예: `월 ₩2,200`), 자동 갱신·해지 안내, 약관·개인정보 링크, **구독 복원** 버튼이 있습니다. 앱을 켤 때마다 스토어에 구독 상태를 물어 만료·환불이 반영되고, 갱신·복원 이벤트도 실시간으로 반영됩니다.
+- `tests/monetization.test.ts`가 가짜 AdMob·RevenueCat 플러그인을 꽂아 위 흐름(보상/중간 닫기/로드 실패, 배너 표시·숨김·구독자 제외, 구매 성공/취소/오류, 복원, 키 없음·웹)을 검사합니다.
+
+### 출시 전에 채울 것 — `src/monetization/config.ts` 한 파일
+
+| 항목 | 어디서 | 비워 두면 |
+|---|---|---|
+| `admob.iosRewardedId`, `admob.iosBannerId` | AdMob → 앱 → 광고 단위 | Google **테스트 광고** (수익 없음) |
+| `revenuecat.iosApiKey` (`appl_…`) | RevenueCat → Project → API keys | 구독 버튼이 "준비 중" 안내 |
+| `entitlementId` (`archive`), `productId` (`daily_brain_archive_monthly`) | RevenueCat Entitlement / App Store Connect 구독 상품 | — |
+| `termsUrl`, `privacyUrl` | 직접 만든 약관·개인정보 처리방침 페이지 | 링크 숨김 (**심사 전 필수**) |
+
+그리고 **`ios/App/App/Info.plist`의 `GADApplicationIdentifier`** 를 본인 AdMob **앱 ID**(`ca-app-pub-…~…`)로 바꿉니다. 지금은 Google 테스트 앱 ID가 들어 있습니다.
+
+> 개발 빌드(`npm run dev`)에서는 config 에 실제 ID 가 있어도 항상 테스트 광고를 씁니다. 본인 실제 광고를 직접 누르면 AdMob 계정이 정지될 수 있어요.
+
+### 계정 준비 순서
+
+1. **App Store Connect**: 앱 등록(번들 ID = `capacitor.config.json`의 `appId`) → *구독* → 구독 그룹 '뇌풀기 플러스' → 자동 갱신 구독 `daily_brain_archive_monthly`(1개월, 가격 선택) → 현지화 이름·설명 입력. *유료 앱 계약*(은행·세금) 완료 필수.
+2. **RevenueCat**: 프로젝트 → App Store 앱 추가(App Store Connect API 키 / In-App Purchase 키 연결) → Products에 위 상품 추가 → Entitlement `archive`에 연결 → Offering `default`에 월간 패키지로 추가 → Public API key를 config에.
+3. **AdMob**: 앱 추가(iOS) → 광고 단위 *보상형* 1개, *배너* 1개 → ID를 config와 Info.plist에. *개인정보 보호 및 메시지*에서 GDPR 동의 메시지와 IDFA(ATT) 안내 메시지를 만들어 두면 앱 시작 시 자동으로 뜹니다.
+4. `Info.plist`의 `SKAdNetworkItems`에는 Google 것(`cstr6suwn9`)만 들어 있습니다. 광고 수익을 높이려면 [Google 문서](https://developers.google.com/admob/ios/quick-start#update_your_infoplist)의 전체 목록으로 바꾸세요.
+5. App Store Connect *앱 개인정보*: AdMob 때문에 "광고 데이터·기기 ID·사용 데이터 — 제3자 광고, 추적" 등을 신고해야 합니다(AdMob 개인정보 가이드 참고). 게임 기록 자체는 기기에만 저장됩니다.
+6. 테스트: Xcode에서 *StoreKit Configuration* 파일을 만들거나 Sandbox 테스터 계정으로 구독 결제·복원·해지를 확인합니다.
+
+---
+
 ## iOS(Capacitor) 설정 가이드
 
-Mac + Xcode 15 이상, Apple Developer 계정이 필요합니다.
+`ios/` 폴더에 Xcode 프로젝트가 **이미 만들어져 있습니다**(Capacitor 9, Swift Package Manager — CocoaPods 불필요). 플러그인 6개(Preferences·Haptics·Local Notifications·Share·AdMob·RevenueCat)가 연결돼 있고, `Info.plist`에 AdMob 앱 ID, ATT 문구(`NSUserTrackingUsageDescription`), SKAdNetwork, 세로 고정이 들어 있습니다. iPhone 전용, iOS 16 이상, 마스코트 앱 아이콘·스플래시 포함.
 
-**1. Capacitor와 플러그인 설치**
+필요한 것: Mac + 최신 Xcode, **Node 24 이상**(Capacitor 9 CLI 요구), Apple Developer 계정.
+
+**1. 설치**
 
 ```bash
-npm install @capacitor/core @capacitor/ios @capacitor/preferences @capacitor/haptics @capacitor/local-notifications @capacitor/share
+npm install
 ```
 
+**2. 앱 ID 정하기** — `capacitor.config.json`의 `appId`(`com.example.dailybrain`)를 본인 번들 ID로 바꿉니다(예: `com.yourcompany.dailybrain`). Xcode의 Bundle Identifier도 같은 값으로 맞춥니다.
+
+**3. 웹 빌드를 iOS 프로젝트에 복사 (웹 코드가 바뀔 때마다)**
+
 ```bash
-npm install -D @capacitor/cli
+npm run ios:sync
 ```
 
-**2. 앱 ID 정하기** — `capacitor.config.json`의 `appId`(`com.example.dailybrain`)를 본인 번들 ID로 바꿉니다(예: `com.yourcompany.dailybrain`). App Store Connect에 등록할 ID와 같아야 합니다.
-
-**3. iOS 프로젝트 만들기**
+**4. Xcode 열기**
 
 ```bash
-npm run build
-```
-
-```bash
-npx cap add ios
-```
-
-**4. 웹 코드가 바뀔 때마다**
-
-```bash
-npm run build && npx cap sync ios
-```
-
-```bash
-npx cap open ios
+npm run ios:open
 ```
 
 **5. Xcode에서**
 
-- *Signing & Capabilities* → Team 선택, Bundle Identifier 확인.
-- *Push Notifications* capability는 **필요 없습니다**(로컬 알림만 사용). 앱 첫 실행 후 설정에서 알림을 켜면 권한을 요청합니다.
-- *General → Deployment Info*: iPhone만, **Portrait만** 체크.
-- `Info.plist`: `UIUserInterfaceStyle`은 넣지 마세요(시스템 다크 모드를 따름). 상태바는 `UIViewControllerBasedStatusBarAppearance = NO` + `UIStatusBarStyle = UIStatusBarStyleDefault` 권장. 더 세밀하게 하려면 `@capacitor/status-bar`를 추가해 `applyTheme()`에서 스타일을 바꾸면 됩니다.
-- 앱 아이콘: 1024×1024 PNG 하나를 *Assets → AppIcon*에 넣습니다(`public/favicon.svg` 마스코트를 키워 쓰면 됨). 스플래시는 `@capacitor/splash-screen` 또는 LaunchScreen.storyboard 배경색 `#FFF7EA`.
+- *Signing & Capabilities* → Team 선택. **In-App Purchase** capability 추가(구독에 필요). Push Notifications는 필요 없습니다(로컬 알림만 사용).
+- 처음 열면 Swift 패키지(Capacitor, Google Mobile Ads, RevenueCat)를 내려받느라 시간이 걸립니다.
+- 실기기 또는 시뮬레이터에서 ▶︎ 실행.
 
 **6. 실기기 확인 체크리스트**
 
-- 노치/다이내믹 아일랜드·홈 인디케이터 영역에 버튼이 가리지 않는지(`env(safe-area-inset-*)` 적용됨).
-- 정답/오답 햅틱, 공유 시트(카카오톡 등), 결과 이미지 저장·공유.
-- 설정에서 알림 시간 변경 → 다음 날 해당 시각에 알림.
+- 첫 실행 시 추적 허용(ATT) 팝업 → 이후 힌트 버튼에서 **"Test Ad"** 라벨이 붙은 테스트 보상형 광고가 나오고, 닫으면 오답 2개가 지워지는지.
+- 결과 화면 하단 테스트 배너, 배너가 버튼을 가리지 않는지.
+- 지난 문제 잠금 시트에 가격이 보이고, Sandbox 계정으로 구독 → 전체 해금 + 배너 사라짐, 앱 삭제 후 재설치 → *구독 복원*.
+- 노치/다이내믹 아일랜드·홈 인디케이터 영역, 정답/오답 햅틱, 공유 시트(카카오톡 등), 결과 이미지 공유, 알림 시간 설정.
 - 기기 시간대를 바꿔도 문제가 KST 자정에 바뀌는지.
 
-**7. 광고·구독 붙일 때**
+**7. 제출 전**
 
-- 보상형 광고: `@capacitor-community/admob` 설치 후 `ads.ts`의 `showRewardedAd()`에서 보상 이벤트를 받으면 `true` 반환. iOS 14+ ATT 동의 문구(`NSUserTrackingUsageDescription`)와 `SKAdNetworkItems`를 `Info.plist`에 추가.
-- 구독: App Store Connect에 자동 갱신 구독 `daily_brain_archive_monthly` 생성 → RevenueCat(`@revenuecat/purchases-capacitor`) 등으로 `purchases.ts`의 세 함수를 구현. **구독 복원 버튼은 심사 필수**라 이미 지난 문제 잠금 화면에 넣어 두었습니다.
-- 심사 노트: 서버·로그인 없음, 개인정보 수집 없음(모든 기록은 기기에만 저장) → App Privacy에 "데이터 수집 안 함"(광고 SDK를 붙이면 그에 맞게 수정).
-
----
+- config·Info.plist의 테스트 ID를 실제 ID로 교체, 약관·개인정보 링크 입력.
+- 심사 노트: 서버·로그인 없음, 구독은 지난 문제 열람과 배너 제거만, 복원 버튼은 지난 문제 잠금 화면에 있음.
 
 ## 디자인
 

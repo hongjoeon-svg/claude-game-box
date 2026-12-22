@@ -1,4 +1,4 @@
-// 실제 광고 SDK 붙기 전까지 쓰는 '가짜 보상형 광고' 화면
+// 웹(게임박스 사이트)용 보상형 광고 대체 화면 — 앱에서는 AdMob 실제 광고가 대신 뜬다
 
 import { $, frag } from './dom';
 
@@ -7,8 +7,8 @@ export function showAdPlaceholder(seconds: number): Promise<boolean> {
     const el = frag(`<div class="ad-placeholder" role="dialog" aria-modal="true">
       <div class="ad-box">
         <div class="ad-tag">AD</div>
-        <p class="ad-title">보상형 광고 자리</p>
-        <p class="ad-desc">실제 광고 SDK 연결 전 개발용 화면이에요.<br>끝까지 보면 힌트가 열려요.</p>
+        <p class="ad-title">잠깐만 기다려 주세요</p>
+        <p class="ad-desc">웹 버전에는 광고가 없어요.<br>앱에서는 이 자리에 짧은 광고가 나와요.</p>
         <div class="ad-count"><span>${seconds}</span>초</div>
         <div class="ad-actions">
           <button class="btn ghost" data-skip>그만 보기</button>

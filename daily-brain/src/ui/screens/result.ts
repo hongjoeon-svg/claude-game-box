@@ -11,6 +11,7 @@ import { sfx } from '../../platform/sound';
 import { hapticSuccess } from '../../platform/haptics';
 import { renderResultCard } from '../card-image';
 import { showBanner, hideBanner } from '../../monetization/ads';
+import { isNative } from '../../platform/capacitor';
 
 export function renderResult(app: App): () => void {
   const lr = app.lastResult ?? (app.todayResult() ? { result: app.todayResult()!, archive: false } : null);
@@ -75,7 +76,7 @@ export function renderResult(app: App): () => void {
       <button class="btn ghost" data-nav="stats">${ICONS.chart}<span>통계</span></button>
       <button class="btn ghost" data-nav="${archive ? 'archive' : 'home'}">${archive ? ICONS.archive : ICONS.home}<span>${archive ? '지난 문제' : '홈'}</span></button>
     </div>
-    ${app.devMode ? '<div class="banner-slot">배너 광고 자리 (showBanner)</div>' : ''}
+    ${app.devMode && !isNative() ? '<div class="banner-slot">배너 광고 자리 (앱에서는 AdMob 배너)</div>' : ''}
   </section>`);
   app.root.appendChild(el);
   bindNav(app, el);

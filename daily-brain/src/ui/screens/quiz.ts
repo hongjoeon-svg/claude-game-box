@@ -1,6 +1,6 @@
 import type { App } from '../../app';
 import { ICONS, coffeeTimerSVG } from '../art';
-import { $, esc, frag } from '../dom';
+import { $, esc, frag, toast } from '../dom';
 import { categoryInfo, CATEGORIES } from '../../core/types';
 import { displayChoices, hintRemovals } from '../../core/schedule';
 import { TIME_LIMIT_MS } from '../../core/scoring';
@@ -137,10 +137,12 @@ export function renderQuiz(app: App): () => void {
     if (answered || adOpen || !s.canUseHint()) return;
     adOpen = true;
     const t0 = Date.now();
-    const ok = await showRewardedAd();
+    const r = await showRewardedAd();
     s.addPause(Date.now() - t0); // 광고 보는 동안은 시간 정지
     adOpen = false;
-    if (ok && !answered) {
+    if (r === 'cancelled') toast('광고를 끝까지 봐야 힌트가 열려요');
+    else if (r === 'failed') toast('광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요');
+    if (r === 'rewarded' && !answered) {
       s.markHint();
       app.persist();
       applyHint();
