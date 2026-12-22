@@ -1,0 +1,21 @@
+{
+  "name": "daily-brain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "하루 한 판 직장인 뇌풀기 — 매일 모두가 같은 5문제를 푸는 데일리 퀴즈",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "build:site": "tsc --noEmit && vite build --outDir play --emptyOutDir",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "verify": "node scripts/verify-questions.js"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
