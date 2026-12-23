@@ -15,6 +15,20 @@ export interface PartPopupInfo {
   quickPrice?: number;
   /** 퀵 주문 가능 여부 (돈) */
   canQuick?: boolean;
+  /** 버튼을 여러 개 쓰고 싶을 때 (주어지면 mode 버튼 대신 사용) */
+  actions?: PopupAction[];
+  /** 기본 버튼 문구 바꾸기 */
+  addLabel?: string;
+  /** 안내 문구 (버튼 위) */
+  note?: string;
+}
+
+export interface PopupAction {
+  label: string;
+  fill?: number;
+  color?: number;
+  enabled?: boolean;
+  onTap: () => void;
 }
 
 export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMode, onAction: () => void, info: PartPopupInfo = {}) {
@@ -28,7 +42,9 @@ export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMo
   const cw = 300;
   // 본문 높이를 실제로 재서 카드 크기를 정함 (줄 수가 많아도 겹치지 않게)
   const body = text(scene, -cw / 2 + 22, 0, lines.map((l) => '· ' + l).join('\n'), { size: 13, lineSpacing: 6, wrap: cw - 40 });
-  const ch = 146 + body.height + 12 + 18 + 74;
+  const nActions = info.actions?.length ?? 1;
+  const noteH = info.note ? 22 : 0;
+  const ch = 146 + body.height + 12 + 18 + noteH + 20 + nActions * 54;
   const cx = W / 2, cy = H / 2;
   const g = scene.add.graphics();
   roundRect(g, -cw / 2, -ch / 2, cw, ch, 18, 0xffffff);
@@ -42,14 +58,25 @@ export function showPartPopup(scene: Phaser.Scene, part: Part, mode: PartPopupMo
   const priceY = -ch / 2 + 146 + body.height + 12;
   const price = text(scene, -cw / 2 + 22, priceY, `시장가 ${formatWon(part.msrp)}  ·  도매가 ${formatWon(part.cost)}`, { size: 12, bold: true, color: COLOR.accentDark });
   const label = {
-    add: '조립대에 담기', remove: '조립대에서 빼기', locked: '손님 부품이라 못 바꿔요', equipped: '이미 담겨 있어요',
+    add: info.addLabel ?? '조립대에 담기', remove: '조립대에서 빼기', locked: '손님 부품이라 못 바꿔요', equipped: '이미 담겨 있어요',
     quick: info.canQuick === false ? `돈이 모자라요 (퀵 ${formatWon(info.quickPrice ?? 0)})` : `⚡ 퀵 주문 ${formatWon(info.quickPrice ?? 0)} → 바로 담기`,
   }[mode];
   const enabled = mode === 'add' || mode === 'remove' || (mode === 'quick' && info.canQuick !== false);
   const fill = mode === 'remove' ? COLOR.bad : mode === 'quick' ? COLOR.warn : COLOR.accent;
-  const btn = new Button(scene, 0, ch / 2 - 36, { w: cw - 40, h: 46, label, fill, size: mode === 'quick' ? 14 : 15 }, () => { onAction(); close(); });
-  btn.setEnabled(enabled);
-  const card = scene.add.container(cx, cy, [g, iconBg, icon, title, sub, body, price, btn]);
+  const buttons: Phaser.GameObjects.GameObject[] = [];
+  if (info.note) buttons.push(text(scene, 0, priceY + 22, info.note, { size: 11.5, color: COLOR.sub, align: 'center', wrap: cw - 36 }).setOrigin(0.5, 0));
+  if (info.actions) {
+    info.actions.forEach((a, i) => {
+      const b = new Button(scene, 0, ch / 2 - 36 - (info.actions!.length - 1 - i) * 54, { w: cw - 40, h: 46, label: a.label, fill: a.fill ?? COLOR.accent, color: a.color, size: 14 }, () => { a.onTap(); close(); });
+      b.setEnabled(a.enabled !== false);
+      buttons.push(b);
+    });
+  } else {
+    const btn = new Button(scene, 0, ch / 2 - 36, { w: cw - 40, h: 46, label, fill, size: mode === 'quick' ? 14 : 15 }, () => { onAction(); close(); });
+    btn.setEnabled(enabled);
+    buttons.push(btn);
+  }
+  const card = scene.add.container(cx, cy, [g, iconBg, icon, title, sub, body, price, ...buttons]);
   card.setSize(cw, ch).setInteractive(); // 카드 탭은 닫히지 않게
   root.add([dim, card]);
   scene.tweens.add({ targets: card, scale: { from: 0.9, to: 1 }, alpha: { from: 0, to: 1 }, duration: 160, ease: 'Back.Out' });

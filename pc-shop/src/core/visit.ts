@@ -10,6 +10,9 @@ import { computePerf, targetRatio, type PerfReport } from './perf';
 import { fairPrice, haggleCounter, newParts, wholesaleCost } from './economy';
 import { evaluateSale, type SaleResult } from './satisfaction';
 import { createRng, type Rng } from './rng';
+import {
+  CLEANABLE, REPAIR_TIME, evaluateRepair, repairFairPrice, repairPowerCheck, testPart, type TestResult,
+} from './repair';
 
 export type VisitPhase = 'assembling' | 'pricing' | 'haggling' | 'done';
 
@@ -32,6 +35,15 @@ export interface VisitOptions {
   entitlements?: Entitlements;
   /** 부품 재고 조회. 없으면 재고 무제한 (테스트·디버그용) */
   stock?: (id: string) => number;
+  /** 가게 분위기(꾸미기) 별점 보너스 */
+  starBonus?: number;
+  /** 수리 테스트 소요 시간 (진단 키트가 있으면 짧아짐) */
+  repairTestMinutes?: number;
+}
+
+export interface DiagEntry {
+  partId: string;
+  result: TestResult;
 }
 
 export class Visit {
@@ -50,10 +62,26 @@ export class Visit {
   private readonly rng: Rng;
   result?: SaleResult;
 
+  // ── 수리 의뢰 상태 ──
+  /** 가게 새 부품으로 교체한 칸 */
+  readonly fresh = new Set<Category>();
+  /** 청소한 칸 */
+  readonly cleaned = new Set<Category>();
+  /** 테스터기 결과 (검사한 부품 id 기준 — 교체하면 무효) */
+  readonly diag = new Map<Category, DiagEntry>();
+  /** 육안 점검을 했는지 */
+  inspected = false;
+  /** 수리에 쓴 시간(분) — 별점에 반영 */
+  repairMinutes = 0;
+
   constructor(private readonly cat: Catalog, request: CustomerRequest, private readonly opts: VisitOptions) {
     this.request = request;
     this.build = request.existing ? { ...request.existing } : {};
     this.rng = createRng(request.seed ^ 0x5eed);
+  }
+
+  get isRepair(): boolean {
+    return !!this.request.repair;
   }
 
   get archetype() {
@@ -71,8 +99,9 @@ export class Visit {
     ) as PartOf<C>[];
   }
 
-  /** 손님이 원래 갖고 있던 부품인지 */
+  /** 손님이 원래 갖고 있던 부품인지 (수리에선 같은 모델이라도 가게 새 부품은 아님) */
   isExisting(part: Part): boolean {
+    if (this.isRepair) return false;
     return this.request.existing?.[part.category]?.id === part.id;
   }
 
@@ -82,19 +111,78 @@ export class Visit {
     return this.opts.stock(part.id);
   }
 
+  /** 가게가 새로 넣는 부품 (재고 차감·원가 계산 대상) */
+  newParts(): Part[] {
+    if (this.isRepair) return [...this.fresh].map((c) => this.build[c]).filter(Boolean) as Part[];
+    return newParts(this.build, this.request);
+  }
+
   place(part: Part): PlaceResult {
     this.assertPhase('assembling');
     if (this.isLocked(part.category)) return { ok: false, reason: 'locked' };
     if (this.stockOf(part) < 1) return { ok: false, reason: 'out_of_stock' };
     const replaced = this.build[part.category];
     (this.build as Record<string, Part>)[part.category] = part;
+    if (this.isRepair) {
+      this.fresh.add(part.category);
+      this.diag.delete(part.category);
+    }
     this.verified = false;
     return { ok: true, replaced: replaced && replaced.id !== part.id ? replaced : undefined };
+  }
+
+  // ── 수리 전용 ──
+
+  /** 손님 원래 부품으로 되돌리기 */
+  restore(c: Category): void {
+    this.assertPhase('assembling');
+    const orig = this.request.existing?.[c];
+    if (!this.isRepair || !orig) return;
+    (this.build as Record<string, Part>)[c] = orig;
+    this.fresh.delete(c);
+    this.diag.delete(c);
+    this.verified = false;
+  }
+
+  /** 육안 점검 → 보이는 것들. 처음 한 번만 시간이 듦 */
+  inspect(): { observations: string[]; minutes: number } {
+    const minutes = this.inspected ? 0 : REPAIR_TIME.inspect;
+    this.inspected = true;
+    this.repairMinutes += minutes;
+    const obs = this.request.repair?.observations ?? [];
+    return { observations: obs.length ? obs : ['겉으로 봐선 특별한 이상이 없어요'], minutes };
+  }
+
+  /** 테스터기로 부품 검사 */
+  test(c: Category): { result: TestResult; minutes: number } {
+    this.assertPhase('assembling');
+    const result = testPart(this.request, this.build, c, this);
+    const minutes = result === 'untestable' ? 0 : this.opts.repairTestMinutes ?? REPAIR_TIME.test;
+    this.repairMinutes += minutes;
+    const part = this.build[c];
+    if (part && result !== 'untestable') this.diag.set(c, { partId: part.id, result });
+    return { result, minutes };
+  }
+
+  canClean(c: Category): boolean {
+    return this.isRepair && CLEANABLE.includes(c) && !!this.build[c] && !this.cleaned.has(c) && !this.fresh.has(c);
+  }
+
+  /** 청소·써멀 재도포 */
+  clean(c: Category): number {
+    this.assertPhase('assembling');
+    if (!this.canClean(c)) return 0;
+    this.cleaned.add(c);
+    if (this.diag.get(c)?.result === 'dirty') this.diag.delete(c);
+    this.repairMinutes += REPAIR_TIME.clean;
+    this.verified = false;
+    return REPAIR_TIME.clean;
   }
 
   remove(c: Category): Part | undefined {
     this.assertPhase('assembling');
     if (this.isLocked(c)) return undefined;
+    if (this.isRepair) { this.restore(c); return undefined; }
     const p = this.build[c];
     delete this.build[c];
     this.verified = false;
@@ -104,6 +192,8 @@ export class Visit {
   clear(): void {
     this.assertPhase('assembling');
     this.build = this.request.existing ? { ...this.request.existing } : {};
+    this.fresh.clear();
+    this.diag.clear();
     this.verified = false;
   }
 
@@ -126,8 +216,8 @@ export class Visit {
       compat,
       perf,
       ratios: this.request.targets.map((t) => targetRatio(t, perf, this.cat.gamesById)),
-      fair: fairPrice(this.build, this.request),
-      cost: wholesaleCost(this.build, this.request),
+      fair: this.fairPrice,
+      cost: this.unitCost,
     };
   }
 
@@ -135,7 +225,8 @@ export class Visit {
   powerOn(): CompatResult {
     this.assertPhase('assembling');
     this.powerOnAttempts++;
-    const r = checkBuild(this.build);
+    if (this.isRepair) this.repairMinutes += 10;
+    const r = this.isRepair ? repairPowerCheck(this.request, this.build, this) : checkBuild(this.build);
     if (r.ok) {
       this.verified = true;
       this.phase = 'pricing';
@@ -152,9 +243,11 @@ export class Visit {
   }
 
   get fairPrice(): number {
+    if (this.isRepair) return repairFairPrice(this.newParts(), this.cleaned.size);
     return fairPrice(this.build, this.request);
   }
   get unitCost(): number {
+    if (this.isRepair) return this.newParts().reduce((s, p) => s + p.cost, 0);
     return wholesaleCost(this.build, this.request);
   }
   get maxAcceptable(): number {
@@ -164,7 +257,7 @@ export class Visit {
   /** 주문 대수만큼 재고가 모자란 부품 */
   stockShortage(): StockShortage[] {
     const need = this.request.quantity;
-    return newParts(this.build, this.request)
+    return this.newParts()
       .map((part) => ({ part, need, have: this.stockOf(part) }))
       .filter((s) => s.have < s.need);
   }
@@ -207,7 +300,14 @@ export class Visit {
 
   private finalize(price: number, haggle?: 'accepted' | 'refused'): SaleResult {
     this.phase = 'done';
-    this.result = evaluateSale(this.cat, { request: this.request, build: this.build, price, haggle });
+    if (this.isRepair) {
+      this.result = evaluateRepair(this.cat, {
+        request: this.request, build: this.build, price, state: this, newParts: this.newParts(),
+        minutes: this.repairMinutes, starBonus: this.opts.starBonus,
+      });
+      return this.result;
+    }
+    this.result = evaluateSale(this.cat, { request: this.request, build: this.build, price, haggle, starBonus: this.opts.starBonus });
     return this.result;
   }
 

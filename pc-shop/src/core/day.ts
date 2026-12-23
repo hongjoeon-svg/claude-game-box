@@ -3,6 +3,7 @@ import type { Catalog } from './catalog';
 import { TIER_UNLOCK_REP } from './catalog';
 import type { Archetype, Part, Tier } from './types';
 import { createRng } from './rng';
+import { levelDef } from './shop';
 
 /** 분 단위 (0 = 자정) */
 export const OPEN_TIME = 10 * 60;
@@ -20,7 +21,7 @@ export const TIME_COST = {
   quickOrder: 20,
 };
 
-/** 1칸 가게 하루 임대료 (4단계 확장 시 증가) */
+/** 1칸 가게 하루 임대료 */
 export const BASE_RENT = 50_000;
 
 export function formatClock(minute: number): string {
@@ -29,8 +30,9 @@ export function formatClock(minute: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+/** 가게 규모별 하루 임대료 (shop.json) */
 export function rentFor(shopLevel = 1): number {
-  return BASE_RENT * shopLevel;
+  return levelDef(shopLevel).rent;
 }
 
 export interface DailyDeal {

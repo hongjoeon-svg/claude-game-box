@@ -21,6 +21,7 @@ interface Slot {
   name: Phaser.GameObjects.Text;
   spec: Phaser.GameObjects.Text;
   lock: Phaser.GameObjects.Image;
+  badge: Phaser.GameObjects.Container;
   rect: Phaser.Geom.Rectangle;
   state: { filled: boolean; locked: boolean; highlight: boolean; error: boolean; optional: boolean };
 }
@@ -58,11 +59,12 @@ export class Board {
     const name = text(s, 50, 18, '', { size: 12, bold: true, wrap: this.slotW - 56 });
     const spec = text(s, 50, 0, '', { size: 10, color: COLOR.sub });
     const lock = s.add.image(this.slotW - 12, 12, 'ui_lock').setDisplaySize(12, 13).setVisible(false);
-    const box = s.add.container(x, y, [bg, title, name, spec, lock]);
+    const badge = s.add.container(this.slotW - 6, 5);
+    const box = s.add.container(x, y, [bg, title, name, spec, lock, badge]);
     box.setSize(this.slotW, this.slotH);
     this.root.add(box);
     const slot: Slot = {
-      c, box, bg, title, name, spec, lock,
+      c, box, bg, title, name, spec, lock, badge,
       rect: new Phaser.Geom.Rectangle(x, y, this.slotW, this.slotH),
       state: { filled: false, locked: false, highlight: false, error: false, optional: c === 'gpu' || c === 'cooler' },
     };
@@ -104,6 +106,20 @@ export class Board {
         sl.spec.setVisible(true).setText(optionalHint[sl.c] ?? (sl.state.optional ? '조건부 필요' : '필수')).setPosition(8, this.slotH / 2 - 2);
       }
       this.drawSlot(sl);
+    }
+  }
+
+  /** 슬롯 오른쪽 위 작은 표시 (수리 진단 결과 등) */
+  setBadges(badges: Partial<Record<Category, { text: string; color: number }>>) {
+    for (const sl of this.slots.values()) {
+      sl.badge.removeAll(true);
+      const b = badges[sl.c];
+      if (!b) continue;
+      const t = text(this.scene, 0, 0, b.text, { size: 10, bold: true, color: 0xffffff });
+      const g = this.scene.add.graphics();
+      roundRect(g, -t.width - 10, 0, t.width + 10, t.height + 4, (t.height + 4) / 2, b.color);
+      t.setPosition(-t.width - 5, 2);
+      sl.badge.add([g, t]);
     }
   }
 

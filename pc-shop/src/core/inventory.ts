@@ -6,7 +6,7 @@ import type { Part } from './types';
 export type Inventory = Record<string, number>;
 
 /** 영업 중 급하게 받는 퀵 주문: 도매가 할증 */
-export const QUICK_ORDER_MARKUP = 1.25;
+export const QUICK_ORDER_MARKUP = 1.15;
 
 export function stockOf(inv: Inventory, id: string): number {
   return inv[id] ?? 0;
@@ -45,8 +45,11 @@ export function starterInventory(cat: Catalog): Inventory {
   return inv;
 }
 
-export function quickOrderPrice(part: Part, qty = 1): number {
-  return Math.round((part.cost * QUICK_ORDER_MARKUP) / 1000) * 1000 * qty;
+/** 퀵 기사님 단골 계약 시 할증 */
+export const QUICK_ORDER_MARKUP_PARTNER = 1.07;
+
+export function quickOrderPrice(part: Part, qty = 1, markup = QUICK_ORDER_MARKUP): number {
+  return Math.round((part.cost * markup) / 1000) * 1000 * qty;
 }
 
 /** "오늘 팔린 만큼 다시 채우기" 주문서 */
