@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#161616">
+<title>크로마 믹서: RGB 조색사</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+  /* 불 꺼진 색보정 스튜디오: 색을 비교하는 게임이라 바탕은 완전한 무채색. 네온은 R·G·B 세 조명에만 씀 */
+  :root {
+    color-scheme: dark;
+    --bg: #161616; --panel: #222; --panel2: #2e2e2e; --line: #3d3d3d;
+    --text: #f4f4f4; --sub: #b4b4b4; --dim: #8c8c8c;
+    --r: #ff2b4e; --g: #1fe06a; --b: #3a6bff;
+    --font: "IBM Plex Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    --disp: "Bagel Fat One", "IBM Plex Sans KR", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: var(--font); color: var(--text); background: var(--bg); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; word-break: keep-all; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .hidden { display: none !important; }
+  .disp { font-family: var(--disp); font-weight: 400; }
+  .num { font-variant-numeric: tabular-nums; }
+  .btn { padding: 14px 22px; border-radius: 12px; font-weight: 700; background: var(--panel2); transition: background .15s; }
+  .btn:hover { background: #3b3b3b; }
+  .btn.main { background: #fff; color: #111; }
+  .btn.main:hover { background: #dedede; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.sm { padding: 8px 14px; font-size: 14px; border-radius: 9px; }
+
+  /* 세 조명이 겹치면 흰빛: 게임의 상징 */
+  .lights { filter: drop-shadow(0 0 34px #ffffff2e); position: relative; isolation: isolate; aspect-ratio: 1; }
+  .lights i { position: absolute; width: 58%; height: 58%; border-radius: 50%; mix-blend-mode: screen; animation: meet 1.3s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .lights i:nth-child(1) { left: 21%; top: 6%; background: #ff2244; --f: 0, -45%; }
+  .lights i:nth-child(2) { left: 4%; top: 35%; background: #1fe05f; --f: -45%, 30%; }
+  .lights i:nth-child(3) { left: 38%; top: 35%; background: #2b5cff; --f: 45%, 30%; }
+  @keyframes meet { from { transform: translate(var(--f)); opacity: 0; } }
+
+  /* ---------- 첫 화면 ---------- */
+  #home { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 5vw; max-width: 1240px; margin: 0 auto; padding: 32px; }
+  #home .lights { width: min(100%, 78vh); }
+  #home h1 { font-size: clamp(52px, 7.4vw, 104px); line-height: 1; }
+  #home h1 small { display: block; font-size: .42em; margin-top: .35em; color: var(--sub); }
+  #home p { margin: 22px 0 30px; font-size: clamp(16px, 1.5vw, 20px); line-height: 1.65; color: var(--sub); max-width: 30em; }
+  #home .roles { display: grid; gap: 12px; max-width: 420px; }
+  #home .btn { text-align: left; padding: 18px 22px; font-size: 19px; }
+  #home .btn span { display: block; font-weight: 400; font-size: 14px; margin-top: 3px; opacity: .75; }
+  @media (max-width: 760px) {
+    #home { grid-template-columns: 1fr; gap: 8px; align-content: center; padding: 20px; }
+    #home .lights { width: min(62vw, 34vh); margin: 0 auto; }
+  }
+
+  /* ---------- 호스트 공통 ---------- */
+  #host { height: 100dvh; display: flex; flex-direction: column; }
+  .net { font-size: 14px; color: var(--sub); display: inline-flex; align-items: center; gap: 8px; }
+  .net::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #999; }
+  .net.on::before { background: var(--g); }
+  .net.off::before { background: var(--r); }
+
+  /* 대기실 */
+  #hLobby { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(24px, 4vw, 72px); padding: clamp(20px, 3.4vw, 56px); align-items: center; }
+  .join { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #hQr { background: #fff; padding: 18px; border-radius: 8px; width: min(38vw, 58vh); aspect-ratio: 1; display: grid; place-items: center; color: #333; text-align: center; }
+  #hQr img, #hQr canvas { width: 100% !important; height: auto !important; image-rendering: pixelated; }
+  .codeRow { display: flex; align-items: baseline; gap: 18px; }
+  .codeRow span { color: var(--sub); font-size: 20px; }
+  #hCode { font-size: clamp(56px, 8vw, 116px); line-height: 1; letter-spacing: .08em; }
+  .side { min-width: 0; min-height: 0; max-height: 100%; display: flex; flex-direction: column; gap: 20px; }
+  .side h1 { font-size: clamp(34px, 4vw, 60px); line-height: 1.05; }
+  .side .rule { color: var(--sub); font-size: clamp(15px, 1.35vw, 20px); line-height: 1.6; }
+  #hPlayers { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; overflow: auto; min-height: 96px; flex: 0 1 auto; }
+  #hPlayers .p { background: var(--panel2); border-radius: 999px; padding: 8px 16px; font-weight: 500; font-size: 18px; }
+  #hPlayers .p.off { opacity: .4; }
+  #hPlayers .none { color: var(--dim); font-size: 18px; padding: 8px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #hStart { font-size: 24px; padding: 18px 40px; }
+  .opt { display: flex; gap: 10px; align-items: center; color: var(--sub); cursor: pointer; font-size: 16px; }
+  .opt input { width: 20px; height: 20px; accent-color: #fff; }
+
+  /* 게임 화면 */
+  #hGame { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(230px, 21vw, 380px); grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(12px, 1.6vw, 26px) clamp(16px, 2vw, 36px); padding: clamp(14px, 1.8vw, 32px); }
+  #hTop { grid-column: 1 / -1; display: flex; align-items: center; gap: clamp(14px, 2vw, 34px); }
+  #hRound { font-size: clamp(22px, 2.4vw, 40px); white-space: nowrap; }
+  .gauge { flex: 1; height: clamp(18px, 2vw, 32px); background: var(--panel2); border-radius: 999px; }
+  #hBar { height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--r), var(--g) 50%, var(--b)); box-shadow: 0 0 22px -2px #ffffff55; }
+  #hClock { font-size: clamp(34px, 4vw, 68px); line-height: 1; width: 3.2em; text-align: right; }
+  #hTop.hot #hBar { background: var(--r); box-shadow: 0 0 26px var(--r); animation: blink .5s steps(2, jump-none) infinite; }
+  #hTop.hot #hClock { color: var(--r); }
+  @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+  #hStage { min-width: 0; min-height: 0; position: relative; }
+  #hStage > div { position: absolute; inset: 0; }
+
+  #sIntro { display: grid; place-content: center; justify-items: center; text-align: center; gap: 18px; }
+  #sIntro .lights { width: min(34vh, 26vw); }
+  #sIntro .lights b { position: absolute; inset: 0; display: grid; place-items: center; color: #111; font-size: min(11vh, 8vw); padding-top: 2%; z-index: 2; }
+  #sIntro h2 { font-size: clamp(30px, 4vw, 64px); }
+  #sIntro p { color: var(--sub); font-size: clamp(17px, 1.7vw, 28px); }
+
+  #sPlay { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: clamp(10px, 1.4vw, 22px); }
+  #hBest { grid-column: 1 / -1; justify-self: center; border: 3px solid transparent; background: linear-gradient(var(--bg), var(--bg)) padding-box, linear-gradient(90deg, var(--r), var(--g), var(--b)) border-box; border-radius: 999px; padding: .4em 1.2em; font-size: clamp(20px, 2.2vw, 38px); font-weight: 700; }
+  #hBest.pop { animation: pop .45s; }
+  @keyframes pop { 35% { transform: scale(1.1); } }
+  /* 색견본 카드: 위는 색, 아래는 흰 라벨 */
+  .chip { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #f4f4f4; color: #151515; min-width: 0; min-height: 0; }
+  .chip .c { flex: 1; min-height: 0; }
+  .chip .l { padding: clamp(10px, 1.2vw, 20px) clamp(14px, 1.5vw, 26px); }
+  .chip .l span { display: block; font-size: clamp(14px, 1.15vw, 20px); color: #555; }
+  .chip .l b { display: block; font-size: clamp(24px, 3.1vw, 56px); line-height: 1.15; font-family: var(--disp); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sPlay .chip:last-child .l b { font-size: clamp(20px, 2.2vw, 40px); }
+  #hAvg { transition: background-color .12s linear; }
+
+  #sResult { display: grid; grid-template-columns: minmax(0, .42fr) minmax(0, 1fr); gap: clamp(12px, 1.6vw, 26px); }
+  #sResult > .chip .l b { font-size: clamp(22px, 2.3vw, 42px); white-space: normal; }
+  #rGrid { display: grid; gap: 10px; min-height: 0; }
+  .mix { position: relative; border-radius: 8px; overflow: hidden; background: var(--panel2); min-width: 0; min-height: 0; }
+  .mix .in { position: absolute; inset: 0; display: flex; flex-direction: column; background: #f4f4f4; color: #151515; animation: reveal .4s cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: var(--d); }
+  @keyframes reveal { from { transform: scaleX(0); opacity: 0; } 1% { opacity: 1; } }
+  .mix .cs { flex: 1; display: flex; min-height: 0; }
+  .mix .cs i { flex: 1; } .mix .cs i + i { flex: 2.4; }
+  .mix .t { padding: .35em .7em; font-size: var(--fs, 16px); line-height: 1.25; }
+  .mix .t div { display: flex; justify-content: space-between; gap: .5em; white-space: nowrap; }
+  .mix .t .n { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .mix .t b { font-weight: 700; }
+  .mix .t .pt { font-size: .8em; color: #555; }
+  .mix .rk { position: absolute; z-index: 2; left: 8px; top: 8px; min-width: 1.75em; height: 1.75em; padding: 0 .4em; border-radius: 1em; display: grid; place-items: center; background: #151515; color: #fff; font-weight: 700; font-size: calc(var(--fs, 16px) * .95); }
+  .mix.first { box-shadow: 0 0 0 5px #fff; overflow: visible; }
+  .mix.first .in { border-radius: 8px; overflow: hidden; }
+
+  /* 리더보드 */
+  #hBoard { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; padding: 16px 14px; overflow: hidden; }
+  #hBoard h3 { font-size: 18px; padding: 0 8px 10px; }
+  #hRows { flex: 1; min-height: 0; overflow: hidden; }
+  .lb { display: grid; grid-template-columns: 1.7em minmax(0, 1fr) auto 2.3em; gap: 8px; align-items: center; height: 46px; padding: 0 8px; font-size: 18px; border-radius: 8px; background: var(--panel); }
+  .lb.top { background: var(--panel2); }
+  .lb.off { opacity: .45; }
+  .lb .k { color: var(--dim); font-weight: 700; }
+  .lb .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .lb .s { font-weight: 700; }
+  .lb .m { font-size: 14px; font-weight: 700; text-align: right; }
+  .lb .up { color: var(--g); animation: goUp .55s 3; } .lb .dn { color: #ff6b83; animation: goDn .55s 3; }
+  @keyframes goUp { from { transform: translateY(9px); opacity: 0; } }
+  @keyframes goDn { from { transform: translateY(-9px); opacity: 0; } }
+  #hMore { color: var(--dim); font-size: 14px; padding: 6px 8px 0; }
+  #hFoot { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; color: var(--sub); font-size: 15px; }
+  #hFoot .sp { flex: 1; }
+
+  /* 최종 */
+  #hFinal { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 22px; padding: clamp(18px, 2.6vw, 44px); }
+  #hFinal h2 { text-align: center; font-size: clamp(30px, 4vw, 64px); }
+  #fBody { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 36px; min-height: 0; }
+  #fBody.solo { grid-template-columns: minmax(0, 1fr); }
+  #fPod { display: flex; justify-content: center; align-items: flex-end; gap: 18px; min-height: 0; }
+  .pod { flex: 1; max-width: 300px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+  .pod .n { font-size: clamp(20px, 2.4vw, 38px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+  .pod .s { color: var(--sub); margin-bottom: 10px; font-size: clamp(15px, 1.3vw, 20px); }
+  .pod .col { display: flex; border-radius: 10px 10px 0 0; overflow: hidden; position: relative; flex: 0 1 var(--h); }
+  .pod .col i { flex: 1; }
+  .pod .col b { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: 2em; height: 2em; border-radius: 50%; display: grid; place-items: center; background: #151515; color: #fff; font-size: clamp(20px, 2vw, 32px); }
+  #fList { overflow: auto; }
+  #hFinal .row { justify-content: center; }
+
+  @media (max-width: 860px) {
+    #host { height: auto; min-height: 100dvh; }
+    #hLobby { grid-template-columns: 1fr; }
+    #hQr { width: min(76vw, 380px); }
+    #hGame { height: 100dvh; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) 210px auto; }
+    #hFinal { height: 100dvh; } #fBody { grid-template-columns: 1fr; grid-template-rows: 1.3fr 1fr; }
+  }
+
+  /* ---------- 참가자 ---------- */
+  #player { height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
+  .center { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; min-height: 0; }
+  .center h2 { font-size: 34px; line-height: 1.2; }
+  .center p { color: var(--sub); font-size: 17px; line-height: 1.6; }
+  #pJoin { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  #pJoin h2 { font-size: 40px; margin-bottom: 8px; }
+  #pJoin label { font-size: 15px; color: var(--sub); display: grid; gap: 6px; }
+  #pJoin input[type=text] { background: var(--panel2); border: 2px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 22px; font-weight: 700; width: 100%; }
+  #pJoin input[type=text]:focus { border-color: #fff; outline: none; }
+  #pCode { letter-spacing: .3em; text-transform: uppercase; }
+  #pJoin .btn { font-size: 20px; padding: 18px; margin-top: 6px; }
+  #pErr { color: #ff8fa1; font-size: 15px; line-height: 1.6; min-height: 1.6em; }
+  .pTop { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding-bottom: 12px; font-weight: 700; }
+  .pTop .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
+  .pTop .s { color: var(--sub); }
+  #pClock { font-size: 30px; line-height: 1; min-width: 2.6em; text-align: right; }
+  #pClock.hot { color: var(--r); }
+  #pMix { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+  #pView { flex: 1; min-height: 90px; border-radius: 16px; display: grid; place-items: center; }
+  #pView span { background: #151515; color: #fff; padding: 8px 18px; border-radius: 999px; font-weight: 700; }
+  .sld { --v: .5; --s: 58px; position: relative; height: var(--s); border-radius: 999px; touch-action: none; cursor: pointer; background: linear-gradient(90deg, #0a0a0a, var(--k)); box-shadow: 0 0 16px -3px var(--k), inset 0 0 0 2px var(--k); }
+  .sld i { position: absolute; top: 5px; left: calc(5px + var(--v) * (100% - var(--s))); width: calc(var(--s) - 10px); height: calc(var(--s) - 10px); border-radius: 50%; background: #fff; color: #151515; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 18px; pointer-events: none; }
+  #pMix.locked .sld { opacity: .4; box-shadow: none; }
+  #pLock { padding: 17px; font-size: 19px; border-radius: 14px; }
+  #pLock[aria-pressed=true] { background: #fff; color: #111; }
+  .cmp { display: flex; width: min(78vw, 340px); height: min(30vh, 220px); border-radius: 14px; overflow: hidden; }
+  .cmp i { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; font-style: normal; }
+  .cmp i span { background: #151515; color: #fff; font-size: 13px; padding: 3px 10px; border-radius: 99px; }
+  .big { font-size: 58px; line-height: 1; }
+  #pConn { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #fff; color: #111; font-weight: 700; padding: 10px 18px; border-radius: 99px; white-space: nowrap; z-index: 5; }
+  @media (max-height: 560px) { .sld { --s: 46px; } #pMix { gap: 9px; } #pLock { padding: 11px; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lights i, #hTop.hot #hBar, #hBest.pop, .lb .up, .lb .dn { animation: none; }
+    .mix .in { animation-name: fade; animation-duration: .01s; }
+    @keyframes fade { from { opacity: 0; } }
+  }
+</style>
+</head>
+<body>
+
+<main id="home">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div>
+    <h1 class="disp">크로마 믹서<small>RGB 조색사</small></h1>
+    <p>전광판에 뜬 색을 눈으로만 보고, 15초 안에 폰의 빨강·초록·파랑 슬라이더로 똑같이 섞어내세요.</p>
+    <div class="roles">
+      <button class="btn main" data-role="host">호스트(메인 전광판)로 시작<span>프로젝터나 TV에 띄울 PC에서 누르세요</span></button>
+      <button class="btn" data-role="player">참가자(모바일)로 입장<span>방 코드 4자리로 들어가요</span></button>
+    </div>
+  </div>
+</main>
+
+<main id="host" class="hidden">
+  <section id="hLobby">
+    <div class="join">
+      <div id="hQr"></div>
+      <div class="codeRow"><span>방 코드</span><b class="disp" id="hCode"></b></div>
+      <div class="row"><button class="btn sm" id="hCopy">참가 링크 복사</button><span class="net" id="hNet">온라인 연결 중…</span></div>
+    </div>
+    <div class="side">
+      <h1 class="disp">크로마 믹서</h1>
+      <p class="rule">폰 카메라로 QR을 찍어 입장하세요. 라운드마다 15초, 전광판의 색을 폰 슬라이더로 똑같이 만들면 됩니다. 총 4라운드이고, 일치율 1·2·3위는 보너스 300·150·50점을 받아요.</p>
+      <h3 id="hCount"></h3>
+      <div id="hPlayers"></div>
+      <div class="row">
+        <button class="btn sm" id="hAddBot">AI 플레이어 5명 추가</button>
+        <button class="btn sm" id="hClearBot">AI 모두 빼기</button>
+        <button class="btn sm" id="hLocal">이 PC에서 참가자 창 열기</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="hNum">폰에 R·G·B 숫자 보여주기 (쉬운 모드)</label>
+      <div class="row"><button class="btn main" id="hStart">게임 시작</button></div>
+    </div>
+  </section>
+
+  <section id="hGame" class="hidden">
+    <div id="hTop">
+      <div class="disp" id="hRound"></div>
+      <div class="gauge"><div id="hBar"></div></div>
+      <div class="disp num" id="hClock"></div>
+    </div>
+    <div id="hStage">
+      <div id="sIntro" class="hidden">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i><b class="disp" id="iNum"></b></div>
+        <h2 class="disp" id="iTitle"></h2>
+        <p>곧 목표 색상이 나타나요. 전광판을 보면서 폰 슬라이더를 움직이세요.</p>
+      </div>
+      <div id="sPlay" class="hidden">
+        <div id="hBest" class="num"></div>
+        <div class="chip"><div class="c" id="hTarget"></div><div class="l"><span>목표 색상</span><b id="hTName"></b></div></div>
+        <div class="chip"><div class="c" id="hAvg"></div><div class="l"><span id="hAvgSub"></span><b>방 전체 평균 혼합 색상</b></div></div>
+      </div>
+      <div id="sResult" class="hidden">
+        <div class="chip"><div class="c" id="rTarget"></div><div class="l"><span class="num" id="rRgb"></span><b id="rName"></b></div></div>
+        <div id="rGrid"></div>
+      </div>
+    </div>
+    <aside id="hBoard"><h3>누적 포인트</h3><div id="hRows"></div><div id="hMore"></div></aside>
+    <div id="hFoot"><span>방 코드 <b id="hCode2"></b></span><span id="hLocks"></span><span class="sp"></span><button class="btn sm" id="hMute">소리 끄기</button><button class="btn sm" id="hQuit">게임 끝내기</button></div>
+  </section>
+
+  <section id="hFinal" class="hidden">
+    <h2 class="disp" id="fTitle"></h2>
+    <div id="fBody"><div id="fPod"></div><div id="fList"></div></div>
+    <div class="row"><button class="btn main" id="hAgain">한 판 더</button><button class="btn" id="hBack">대기실로</button></div>
+  </section>
+</main>
+
+<main id="player" class="hidden">
+  <section id="pJoin">
+    <h2 class="disp">크로마 믹서 입장</h2>
+    <label>방 코드<input type="text" id="pCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label>닉네임 (8자까지)<input type="text" id="pName" maxlength="8" autocomplete="off"></label>
+    <button class="btn main" id="pGo">입장하기</button>
+    <div id="pErr" role="alert"></div>
+  </section>
+  <div class="pTop hidden" id="pTop"><span class="n" id="pNick"></span><span class="s num" id="pScore"></span><span class="disp num" id="pClock"></span></div>
+  <section id="pMix" class="hidden">
+    <div id="pView"></div>
+    <div class="sld" data-c="0" role="slider" tabindex="0" aria-label="빨강" aria-valuemin="0" aria-valuemax="255" style="--k:var(--r)"><i></i></div>
+    <div class="sld" data-c="1" role="slider" tabindex="0" aria-label="초록" aria-valuemin="0" aria-valuemax="255" style="--k:var(--g)"><i></i></div>
+    <div class="sld" data-c="2" role="slider" tabindex="0" aria-label="파랑" aria-valuemin="0" aria-valuemax="255" style="--k:var(--b)"><i></i></div>
+    <button class="btn" id="pLock" aria-pressed="false">색상 고정</button>
+  </section>
+  <section id="pMsg" class="center hidden"></section>
+  <div id="pConn" class="hidden">연결이 끊겼어요. 다시 연결 중…</div>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js" async></script>
+<script>
+'use strict';
+/* =========================================================
+   설정
+   ========================================================= */
+// 파일을 직접 열었을 때(file://) QR에 넣을 공개 주소 (GitHub Pages)
+const PUBLIC_URL = 'https://hongjoeon-svg.github.io/claude-game-box/chroma-mixer.html';
+const CFG = { rounds: 4, intro: 3500, play: 15000, result: 8000, reveal: 3600, freeze: 500, bonus: [300, 150, 50], maxPlayers: 40 };
+const START_RGB = [128, 128, 128];
+const COLORS = [
+  ['체리 와인', 122, 16, 48], ['민트 초코', 140, 226, 196], ['노을 주황', 255, 116, 56], ['딥 네이비', 16, 32, 88],
+  ['말차 라떼', 170, 196, 106], ['딸기 우유', 255, 180, 200], ['라벤더 낮잠', 176, 148, 236], ['청사과 사탕', 146, 220, 44],
+  ['단무지 노랑', 252, 214, 30], ['제주 바다', 0, 172, 190], ['포도 젤리', 112, 36, 160], ['불닭 소스', 212, 34, 16],
+  ['아이스 아메리카노', 62, 34, 20], ['네온사인 핑크', 255, 36, 150], ['소주병 초록', 20, 142, 70], ['카페 라떼', 204, 160, 114],
+  ['수영장 타일', 92, 210, 244], ['망고 빙수', 255, 178, 40], ['새벽 네 시', 44, 52, 124], ['올리브 절임', 112, 116, 28],
+  ['형광펜 연두', 204, 255, 48], ['물 빠진 청바지', 72, 110, 172], ['고추장 비빔밥', 164, 40, 28], ['블루 레모네이드', 24, 110, 255],
+];
+const BOT_NAMES = ['팔레트봇', '물감요정', '픽셀이', '색깔박사', '스포이드', '크레용', '붓질장인', '형광등', '무지개떡', '조색기계'];
+
+/* =========================================================
+   공통
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const show = (el, on = true) => el.classList.toggle('hidden', !on);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const css = c => `rgb(${c.map(Math.round).join(',')})`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = n => n.toLocaleString('ko-KR');
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const MAXD = Math.hypot(255, 255, 255);
+// 일치율(%): 소수점 첫째 자리. 100.0은 정말 똑같을 때만
+function matchPct(a, b) {
+  const d = dist(a, b);
+  return d === 0 ? 100 : Math.min(99.9, Math.round((1 - d / MAXD) * 1000) / 10);
+}
+const vibrate = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+const params = new URLSearchParams(location.search);
+let wakeLock = null;
+async function keepAwake() { try { if (navigator.wakeLock && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+
+/* 효과음: 전부 Web Audio로 합성 (전광판에서만 재생) */
+const SFX = {
+  ctx: null, out: null, muted: false,
+  init() {
+    try {
+      if (!this.ctx) {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.out = this.ctx.createGain(); this.out.gain.value = this.muted ? 0 : .8; this.out.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch (e) {}
+  },
+  mute(m) { this.muted = m; if (this.out) this.out.gain.value = m ? 0 : .8; },
+  tone(f, at, len, type = 'sine', vol = .3) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + at, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + len + .02);
+  },
+  join() { this.tone(660, 0, .12, 'triangle', .2); },
+  count() { this.tone(520, 0, .12, 'triangle', .25); },
+  go() { this.tone(780, 0, .35, 'triangle', .35); this.tone(1170, 0, .35, 'triangle', .2); },
+  tick(odd) { this.tone(odd ? 1500 : 1050, 0, .06, 'square', .22); this.tone(odd ? 750 : 520, 0, .09, 'triangle', .35); }, // 틱 / 톡
+  dingdong() { for (const [f, at] of [[1318.5, 0], [1046.5, .16]]) { this.tone(f, at, .5, 'sine', .3); this.tone(f * 2, at, .25, 'sine', .08); } },
+  drum(sec) { for (let t = 0, i = 0; t < sec; i++) { this.tone(95 + (i % 2) * 12, t, .07, 'triangle', .12 + .25 * t / sec); t += .1 - .05 * t / sec; } },
+  fanfare() {
+    [[523, 0], [523, .13], [523, .26], [698, .4], [880, .62], [1047, .84]].forEach(([f, at], i) => {
+      const l = i === 5 ? .9 : .2;
+      this.tone(f, at, l, 'sawtooth', .16); this.tone(f * 1.5, at, l, 'triangle', .13); this.tone(f / 2, at, l, 'square', .07);
+    });
+  },
+};
+
+/* =========================================================
+   네트워크
+   - 기본: PeerJS(WebRTC) P2P
+   - 예비: P2P가 막힌 망(LTE, 회사 와이파이, 카톡 인앱 브라우저)에서만 공개 MQTT 중계
+   - 로컬 테스트: 같은 브라우저 창끼리는 BroadcastChannel (인터넷 불필요)
+   ========================================================= */
+const PREFIX = 'chromamix-v1-';
+const RELAYS = [['wss://broker.emqx.io:8084/mqtt'], ['wss://broker.hivemq.com:8884/mqtt'], ['wss://public.cloud.shiftr.io', 'public']];
+const relayConnect = ([url, key]) => mqtt.connect(url, { clientId: 'cm-' + Math.random().toString(36).slice(2, 12), clean: true, connectTimeout: 8000, reconnectPeriod: 2500, keepalive: 20, ...(key ? { username: key, password: key } : {}) });
+const topicHost = code => `${PREFIX}${code}/host`;
+const topicPlayer = (code, pid) => `${PREFIX}${code}/p/${pid}`;
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const randCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+const whenMqtt = fn => { let n = 0; const t = setInterval(() => { if (window.mqtt) { clearInterval(t); fn(); } else if (++n > 40) clearInterval(t); }, 250); };
+
+const HostNet = {
+  code: '', peer: null, bc: null, relays: [], links: new Map(), opened: false, peerOn: false,
+  open() {
+    this.code = randCode();
+    this.openBC(); this.openPeer();
+    whenMqtt(() => RELAYS.forEach(r => {
+      const c = relayConnect(r);
+      c.on('connect', () => { c.subscribe(topicHost(this.code)); this.status(); });
+      c.on('close', () => this.status());
+      c.on('error', () => {});
+      c.on('message', (topic, buf) => {
+        if (topic !== topicHost(this.code)) return;
+        try { const d = JSON.parse(buf.toString()); this.accept(d.from, d.msg, m => c.publish(topicPlayer(this.code, d.from), JSON.stringify(m), { qos: 1 })); } catch (e) {}
+      });
+      this.relays.push(c);
+    }));
+    // 신호가 끊긴 참가자 표시 (폰은 3초마다 ping)
+    setInterval(() => { const t = Date.now(); for (const [pid, l] of this.links) if (t - l.seen > 11000) this.drop(pid); }, 2000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const l of this.links.values()) l.seen = Date.now();
+      this.revive(); keepAwake();
+    });
+    addEventListener('online', () => this.revive());
+  },
+  status() {
+    const relay = this.relays.some(c => c.connected), el = $('hNet');
+    el.className = 'net ' + (this.peerOn || relay ? 'on' : this.peerOn === null ? 'off' : '');
+    el.textContent = this.peerOn ? '온라인 연결됨' : relay ? '온라인 연결됨 (중계)' : this.peerOn === null ? '온라인 연결 실패. 인터넷을 확인하세요' : '온라인 연결 중…';
+  },
+  openBC() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    if (this.bc) this.bc.close();
+    const bc = this.bc = new BroadcastChannel(PREFIX + this.code);
+    bc.onmessage = ({ data: d }) => { if (d && d.from) this.accept(d.from, d.msg, m => bc.postMessage({ to: d.from, msg: m })); };
+  },
+  revive() {
+    const p = this.peer;
+    if (!p || p.destroyed) this.openPeer();
+    else if (p.disconnected) { try { p.reconnect(); } catch (e) { this.openPeer(); } }
+  },
+  openPeer() {
+    if (typeof Peer === 'undefined') { this.peerOn = null; this.status(); return; }
+    if (this.peer && !this.peer.destroyed) this.peer.destroy();
+    const peer = this.peer = new Peer(PREFIX + this.code);
+    peer.on('open', () => { this.opened = this.peerOn = true; this.status(); });
+    peer.on('error', err => {
+      if (peer !== this.peer) return;
+      if (err.type === 'unavailable-id' && !this.opened) { // 이미 쓰이는 방 코드: 새 코드로
+        const old = this.code; this.code = randCode();
+        this.relays.forEach(c => { c.unsubscribe(topicHost(old)); c.subscribe(topicHost(this.code)); });
+        this.openBC(); this.openPeer(); Host.showCode();
+      } else if (err.type !== 'peer-unavailable' && !peer.open) {
+        this.peerOn = null; this.status();
+        setTimeout(() => { if (peer === this.peer) this.revive(); }, 4000);
+      }
+    });
+    peer.on('disconnected', () => setTimeout(() => { if (peer === this.peer) this.revive(); }, 1500));
+    peer.on('connection', conn => {
+      let pid = '';
+      const reply = m => { if (conn.open) conn.send(m); };
+      conn.on('data', m => { if (m && m.t === 'join') pid = m.pid; if (pid) this.accept(pid, m, reply); });
+      conn.on('close', () => { const l = this.links.get(pid); if (l && l.reply === reply) this.drop(pid); });
+    });
+  },
+  // 가장 최근에 신호가 온 길로 답장
+  accept(pid, m, reply) {
+    if (typeof pid !== 'string' || !/^[a-z0-9]{6,40}$/.test(pid) || !m || typeof m !== 'object') return;
+    const l = this.links.get(pid);
+    if (l && m.t === 'c') l.seen = Date.now(); else this.links.set(pid, { reply, seen: Date.now() });
+    if (m.t === 'bye') { this.drop(pid, true); return; }
+    if (m.t !== 'join' && !Host.players.has(pid)) { this.send(pid, { t: 'rejoin' }); this.links.delete(pid); return; }
+    Host.onMsg(pid, m);
+  },
+  drop(pid, bye) { this.links.delete(pid); Host.onLeave(pid, bye); },
+  send(pid, m) { const l = this.links.get(pid); if (l) try { l.reply(m); } catch (e) {} },
+};
+
+/* =========================================================
+   호스트: 모든 시간·점수 판정 + 전광판
+   ========================================================= */
+const Host = {
+  players: new Map(), phase: 'lobby', round: 0, end: 0, dur: 0, target: null, deck: [], res: null, revealed: false,
+  best: 0, record: 0, lastDing: 0, lastSec: -1, seq: 0, avg: [...START_RGB], prevRank: new Map(),
+
+  start() {
+    show($('host'));
+    HostNet.open();
+    this.showCode(); this.renderLobby(); keepAwake();
+    $('hAddBot').onclick = () => this.addBots(5);
+    $('hClearBot').onclick = () => { for (const p of this.list()) if (p.bot) this.players.delete(p.pid); this.renderLobby(); };
+    $('hLocal').onclick = () => window.open(this.joinUrl(true), '_blank');
+    $('hCopy').onclick = async () => {
+      const b = $('hCopy');
+      try { await navigator.clipboard.writeText(this.joinUrl()); b.textContent = '복사했어요'; setTimeout(() => { b.textContent = '참가 링크 복사'; }, 1500); }
+      catch (e) { prompt('이 주소를 복사하세요', this.joinUrl()); }
+    };
+    $('hStart').onclick = $('hAgain').onclick = () => { SFX.init(); this.startGame(); };
+    $('hBack').onclick = () => this.toLobby();
+    $('hQuit').onclick = () => { if (confirm('게임을 끝내고 대기실로 돌아갈까요?')) this.toLobby(); };
+    $('hMute').onclick = () => { SFX.mute(!SFX.muted); $('hMute').textContent = SFX.muted ? '소리 켜기' : '소리 끄기'; };
+    document.addEventListener('pointerdown', () => SFX.init());
+    addEventListener('beforeunload', e => { if (this.phase !== 'lobby') e.preventDefault(); });
+    addEventListener('resize', () => { this.renderBoard(false); this.fitGrid(); });
+    setInterval(() => this.loop(), 50);
+    const raf = () => { this.paint(); requestAnimationFrame(raf); };
+    raf();
+  },
+  list() { return [...this.players.values()]; },
+  live() { return this.list().filter(p => p.on); },
+  joinUrl(local) {
+    const u = new URL(!local && !/^https?:$/.test(location.protocol) ? PUBLIC_URL : location.href);
+    u.search = ''; u.hash = ''; u.searchParams.set('room', HostNet.code);
+    if (local) u.searchParams.set('local', '1');
+    return u.toString();
+  },
+  showCode() {
+    $('hCode').textContent = $('hCode2').textContent = HostNet.code;
+    const box = $('hQr'); box.innerHTML = '';
+    if (typeof QRCode === 'undefined') { box.textContent = 'QR을 불러오지 못했어요. 참가 링크나 방 코드로 입장하세요.'; return; }
+    new QRCode(box, { text: this.joinUrl(), width: 640, height: 640, correctLevel: QRCode.CorrectLevel.M });
+  },
+
+  /* ---------- 참가자 ---------- */
+  add(pid, name, bot) {
+    const taken = new Set(this.list().map(p => p.name));
+    let nm = name, k = 2;
+    while (taken.has(nm)) nm = name.slice(0, 6) + k++;
+    const p = { pid, name: nm, bot, on: true, score: 0, shown: 0, rgb: [...START_RGB], touched: false, lock: false, seq: 0, hist: [] };
+    this.players.set(pid, p);
+    return p;
+  },
+  addBots(n) {
+    for (let i = 0; i < n && this.players.size < CFG.maxPlayers; i++) {
+      const used = this.list().filter(p => p.bot).length;
+      this.add('bot' + Math.random().toString(36).slice(2, 10), BOT_NAMES[used % BOT_NAMES.length], true);
+    }
+    this.renderLobby();
+  },
+  onMsg(pid, m) {
+    let p = this.players.get(pid);
+    if (m.t === 'join') {
+      if (!p) {
+        const name = [...String(m.name || '').replace(/\s+/g, ' ').trim()].slice(0, 8).join('') || '조색사';
+        // 새 창으로 다시 들어온 사람: 끊긴 같은 닉네임 자리를 이어받음
+        const old = this.list().find(q => !q.on && !q.bot && q.name === name);
+        if (old) { this.players.delete(old.pid); old.pid = pid; old.seq = 0; this.players.set(pid, p = old); }
+        else if (this.players.size >= CFG.maxPlayers) { HostNet.send(pid, { t: 'full' }); HostNet.links.delete(pid); return; }
+        else { p = this.add(pid, name, false); SFX.join(); }
+      }
+      p.on = true; this.sendState(p); this.refresh();
+      return;
+    }
+    if (!p.on) { p.on = true; this.sendState(p); this.refresh(); }
+    if (m.t === 'ping') HostNet.send(pid, { t: 'pong' });
+    else if (m.t === 'c' && this.phase === 'play' && m.rd === this.round && m.q > p.seq && Array.isArray(m.c) && m.c.length === 3 && m.c.every(Number.isFinite)) {
+      p.seq = m.q; p.rgb = m.c.map(v => clamp(Math.round(v), 0, 255)); p.lock = !!m.k; p.touched = true;
+    }
+  },
+  onLeave(pid, bye) {
+    const p = this.players.get(pid); if (!p) return;
+    p.on = false;
+    if (bye && this.phase === 'lobby') this.players.delete(pid);
+    this.refresh();
+  },
+  refresh() { if (this.phase === 'lobby') this.renderLobby(); else this.renderBoard(false); },
+  // 목표 색상은 결과가 공개될 때까지 폰으로 보내지 않음
+  sendState(p) {
+    if (p.bot) return;
+    const m = { t: 'st', q: this.seq = Math.max(this.seq + 1, Date.now()), ph: this.phase, rd: this.round, left: Math.max(0, this.end - Date.now()), num: $('hNum').checked, name: p.name, score: p.shown, rgb: p.rgb, lock: p.lock };
+    if (this.phase === 'result' && this.revealed) { const r = this.res.find(x => x.p === p); if (r) m.res = { target: this.target.rgb, tn: this.target.name, rgb: r.rgb, match: r.match, rank: r.rank, bonus: r.bonus, pts: r.pts, of: this.res.length }; }
+    if (this.phase === 'final') { m.rank = this.ranking().find(x => x.p === p).rank; m.of = this.players.size; }
+    HostNet.send(p.pid, m);
+  },
+  broadcast() { for (const p of this.list()) this.sendState(p); },
+
+  /* ---------- 진행 ---------- */
+  setPhase(ph, dur = 0) {
+    this.phase = ph; this.dur = dur; this.end = Date.now() + dur; this.lastSec = -1;
+    show($('hLobby'), ph === 'lobby'); show($('hFinal'), ph === 'final'); show($('hGame'), ph === 'intro' || ph === 'play' || ph === 'result');
+    show($('sIntro'), ph === 'intro'); show($('sPlay'), ph === 'play'); show($('sResult'), ph === 'result');
+    $('hRound').textContent = `라운드 ${this.round}/${CFG.rounds}`;
+  },
+  startGame() {
+    for (const p of this.list()) if (!p.on) this.players.delete(p.pid);
+    if (!this.players.size) { this.toLobby(); return; }
+    for (const p of this.list()) { p.score = p.shown = 0; p.hist = []; }
+    this.prevRank.clear(); this.round = 0;
+    this.nextRound();
+  },
+  toLobby() {
+    for (const p of this.list()) if (!p.on) this.players.delete(p.pid); else p.shown = p.score = 0;
+    this.round = 0; this.setPhase('lobby'); this.renderLobby(); this.broadcast();
+  },
+  // 최근에 나온 색은 피하고, 직전 라운드와 비슷한 색도 피함
+  drawColor() {
+    if (this.deck.length < 6) this.deck = [...COLORS].filter(c => !this.target || c[0] !== this.target.name).sort(() => Math.random() - .5);
+    let i = this.target ? this.deck.findIndex(c => dist(c.slice(1), this.target.rgb) > 110) : 0;
+    const [name, ...rgb] = this.deck.splice(Math.max(0, i), 1)[0];
+    return { name, rgb };
+  },
+  nextRound() {
+    this.round++; this.target = this.drawColor(); this.res = null; this.revealed = false;
+    for (const p of this.list()) { p.rgb = [...START_RGB]; p.touched = p.lock = false; if (p.bot) this.planBot(p); }
+    this.setPhase('intro', CFG.intro);
+    $('iTitle').textContent = this.round === CFG.rounds ? '마지막 라운드' : `라운드 ${this.round}`;
+    this.renderBoard(false); this.broadcast();
+  },
+  startPlay() {
+    this.setPhase('play', CFG.play);
+    $('hTarget').style.backgroundColor = css(this.target.rgb); $('hTName').textContent = this.target.name;
+    this.best = this.record = this.calcBest();
+    this.ding = false; this.lastDing = Date.now();
+    SFX.go(); this.broadcast();
+  },
+  calcBest() { return Math.max(0, ...this.live().map(p => matchPct(p.rgb, this.target.rgb))); },
+  finish() {
+    // 이번 라운드에 한 번도 안 움직이고 접속도 끊긴 사람은 0점 처리
+    const res = this.list().map(p => ({ p, rgb: [...p.rgb], match: p.on || p.touched ? matchPct(p.rgb, this.target.rgb) : 0 })).sort((a, b) => b.match - a.match);
+    res.forEach((r, i) => {
+      r.rank = i && res[i - 1].match === r.match ? res[i - 1].rank : i + 1; // 동점은 같은 순위
+      r.bonus = r.match ? CFG.bonus[r.rank - 1] || 0 : 0;
+      r.pts = Math.round(r.match * 10) + r.bonus;
+      r.p.score += r.pts; r.p.hist.push(r.rgb);
+    });
+    this.res = res;
+    this.setPhase('result', CFG.result);
+    this.renderResult(); this.broadcast();
+    SFX.drum(CFG.reveal / 1000 - .1);
+  },
+  reveal() {
+    this.revealed = true;
+    for (const p of this.list()) p.shown = p.score;
+    SFX.fanfare(); this.renderBoard(true); this.broadcast();
+  },
+  final() { this.setPhase('final'); this.renderFinal(); this.broadcast(); SFX.fanfare(); },
+
+  loop() {
+    if (!this.dur) return;
+    const left = this.end - Date.now(), sec = Math.ceil(left / 1000);
+    const newSec = sec !== this.lastSec; this.lastSec = sec;
+    if (this.phase === 'intro') {
+      if (newSec && sec >= 1 && sec <= 3) SFX.count();
+      if (left <= 0) this.startPlay();
+    } else if (this.phase === 'play') {
+      if (left <= 0) { this.finish(); return; }
+      if (newSec && sec >= 1 && sec <= 5) SFX.tick(sec % 2);
+      this.moveBots(left);
+      this.best = this.calcBest();
+      if (this.best > this.record) { this.record = this.best; this.ding = true; }
+      // 기록이 연달아 깨져도 0.7초에 한 번만, 대신 빠뜨리지 않고 울림
+      if (this.ding && Date.now() - this.lastDing > 700) { this.ding = false; this.lastDing = Date.now(); SFX.dingdong(); restart($('hBest'), 'pop'); }
+    } else if (this.phase === 'result') {
+      if (!this.revealed && left <= CFG.result - CFG.reveal) this.reveal();
+      if (left <= 0) { if (this.round < CFG.rounds) this.nextRound(); else this.final(); }
+    }
+  },
+
+  /* ---------- AI: 슬라이더를 하나씩 더듬더듬 맞춰 감 ---------- */
+  planBot(p) {
+    const err = 12 + Math.random() * 55; // 색감 실력
+    p.goal = this.target.rgb.map(v => clamp(v + (Math.random() - .5) * 2 * err, 0, 255));
+    p.aim = [...START_RGB]; p.ch = Math.floor(Math.random() * 3); p.next = 0; p.speed = .1 + Math.random() * .12;
+    p.lockAt = 700 + Math.random() * 4000;
+  },
+  moveBots(left) {
+    const now = Date.now();
+    for (const p of this.players.values()) {
+      if (!p.bot || p.lock || !p.goal) continue;
+      if (left < p.lockAt) { p.lock = true; continue; }
+      if (now > p.next) {
+        p.ch = (p.ch + 1 + Math.floor(Math.random() * 2)) % 3; p.next = now + 500 + Math.random() * 900;
+        const wobble = 90 * clamp(left / CFG.play, 0, 1); // 처음엔 크게 헤매고 갈수록 정확
+        p.aim[p.ch] = clamp(p.goal[p.ch] + (Math.random() - .5) * 2 * wobble, 0, 255);
+      }
+      p.rgb = p.rgb.map((v, i) => Math.round(v + (p.aim[i] - v) * p.speed));
+      p.touched = true;
+    }
+  },
+
+  /* ---------- 그리기 ---------- */
+  paint() {
+    if (!this.dur) return;
+    const left = Math.max(0, this.end - Date.now());
+    const play = this.phase === 'play';
+    $('hTop').classList.toggle('hot', play && left <= 5000);
+    $('hBar').style.width = left / this.dur * 100 + '%';
+    $('hClock').textContent = (play ? Math.ceil(left / 100) / 10 : left / 1000).toFixed(1);
+    if (this.phase === 'intro') $('iNum').textContent = clamp(Math.ceil(left / 1000), 1, 3);
+    $('hLocks').textContent = '';
+    if (!play) return;
+    const live = this.live(), n = live.length;
+    if (n) this.avg = [0, 1, 2].map(i => live.reduce((s, p) => s + p.rgb[i], 0) / n);
+    $('hAvg').style.backgroundColor = css(this.avg);
+    $('hAvgSub').textContent = `${n}명이 지금 섞고 있는 색`;
+    $('hBest').textContent = `🔥 현재 최고 일치율: ${this.best.toFixed(1)}%!`;
+    $('hLocks').textContent = `색상 고정 ${live.filter(p => p.lock).length}/${n}명`;
+  },
+  renderLobby() {
+    const L = this.list();
+    $('hCount').textContent = `참가자 ${L.length}명`;
+    $('hPlayers').innerHTML = L.map(p => `<span class="p${p.on ? '' : ' off'}">${p.bot ? '🤖 ' : ''}${esc(p.name)}</span>`).join('') || '<span class="none">QR을 찍으면 여기에 이름이 나타나요</span>';
+    $('hStart').disabled = !L.some(p => p.on);
+    show($('hClearBot'), L.some(p => p.bot));
+  },
+  renderResult() {
+    const t = this.target, n = this.res.length;
+    $('rTarget').style.backgroundColor = css(t.rgb); $('rName').textContent = t.name; $('rRgb').textContent = `목표 색상 (${t.rgb.join(', ')})`;
+    // 꼴찌부터 차례로 뒤집고, 1위는 reveal 시점에 팡파르와 함께
+    const step = Math.min(420, (CFG.reveal - 1000) / Math.max(1, n - 1));
+    $('rGrid').innerHTML = this.res.map((r, i) => {
+      const d = r.rank === 1 ? CFG.reveal : CFG.reveal - 500 - step * (i - 1);
+      return `<div class="mix${r.rank === 1 ? ' first' : ''}"><span class="rk num">${r.rank}</span><div class="in" style="--d:${Math.round(d)}ms"><div class="cs"><i style="background:${css(t.rgb)}"></i><i style="background:${css(r.rgb)}"></i></div><div class="t"><div><span class="n">${esc(r.p.name)}</span><b class="num">${r.match.toFixed(1)}%</b></div><div class="pt num"><span>+${fmt(r.pts)}P</span><span>${r.bonus ? `보너스 ${r.bonus}` : ''}</span></div></div></div></div>`;
+    }).join('');
+    this.fitGrid();
+  },
+  // 인원수에 맞춰 카드가 가장 크게 들어가는 열 수를 고름
+  fitGrid() {
+    const g = $('rGrid'), n = g.children.length; if (!n || !g.clientWidth) return;
+    let best = { v: 0, c: 1, w: 100 };
+    for (let c = 1; c <= n; c++) {
+      const w = g.clientWidth / c, h = g.clientHeight / Math.ceil(n / c), v = Math.min(w, h * 1.25);
+      if (v > best.v) best = { v, c, w };
+    }
+    g.style.gridTemplateColumns = `repeat(${best.c}, minmax(0, 1fr))`;
+    g.style.gridAutoRows = 'minmax(0, 1fr)';
+    g.style.setProperty('--fs', clamp(best.w / 11, 11, 24).toFixed(1) + 'px');
+  },
+  ranking() {
+    const L = this.list().sort((a, b) => b.shown - a.shown), out = [];
+    L.forEach((p, i) => out.push({ p, rank: i && L[i - 1].shown === p.shown ? out[i - 1].rank : i + 1 }));
+    return out;
+  },
+  renderBoard(moved) {
+    if (this.phase === 'lobby' || this.phase === 'final') return;
+    const box = $('hRows'), R = this.ranking(), old = new Map([...box.children].map(e => [e.dataset.id, e.offsetTop]));
+    if (moved) { this.delta = new Map(R.map(({ p, rank }) => [p.pid, this.prevRank.has(p.pid) ? this.prevRank.get(p.pid) - rank : 0])); this.prevRank = new Map(R.map(({ p, rank }) => [p.pid, rank])); }
+    if (!this.prevRank.size) this.delta = new Map();
+    const fit = Math.max(1, Math.floor(box.clientHeight / 46));
+    box.innerHTML = R.slice(0, fit).map(({ p, rank }) => {
+      const d = this.delta.get(p.pid) || 0;
+      return `<div class="lb num${rank === 1 && p.shown ? ' top' : ''}${p.on ? '' : ' off'}" data-id="${p.pid}"><span class="k">${rank}</span><span class="n">${esc(p.name)}</span><span class="s">${fmt(p.shown)}</span><span class="m">${d > 0 ? `<div class="up">↑${d}</div>` : d < 0 ? `<div class="dn">↓${-d}</div>` : ''}</span></div>`;
+    }).join('');
+    $('hMore').textContent = R.length > fit ? `외 ${R.length - fit}명` : '';
+    if (moved && !matchMedia('(prefers-reduced-motion: reduce)').matches) for (const e of box.children) {
+      const from = old.has(e.dataset.id) ? old.get(e.dataset.id) : box.clientHeight, dy = from - e.offsetTop;
+      if (dy) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.3,.9,.3,1)' });
+    }
+  },
+  renderFinal() {
+    const R = this.ranking(), top = R.slice(0, 3), win = R.filter(x => x.rank === 1);
+    $('fTitle').textContent = `최고의 조색사: ${win.slice(0, 3).map(x => x.p.name).join(', ')}`;
+    const pod = ({ p, rank }) => `<div class="pod"><div class="n disp">${esc(p.name)}</div><div class="s num">${fmt(p.score)}P</div><div class="col" style="--h:${[78, 56, 40][rank - 1]}%">${p.hist.map(c => `<i style="background:${css(c)}"></i>`).join('')}<b class="disp">${rank}</b></div></div>`;
+    $('fPod').innerHTML = [top[1], top[0], top[2]].filter(Boolean).map(pod).join('');
+    $('fList').innerHTML = R.slice(3).map(({ p, rank }) => `<div class="lb num"><span class="k">${rank}</span><span class="n">${esc(p.name)}</span><span class="s">${fmt(p.score)}</span><span></span></div>`).join('');
+    show($('fList'), R.length > 3); $('fBody').classList.toggle('solo', R.length <= 3);
+  },
+};
+
+/* =========================================================
+   참가자 (모바일)
+   ========================================================= */
+const Player = {
+  pid: '', code: '', name: '', local: false, joined: false, st: null, deadline: 0, lastRx: 0, stQ: 0,
+  peer: null, conn: null, lastDial: 0, bc: null, relays: [], relayOn: false,
+  rgb: [...START_RGB], lock: false, frozen: false, dirty: false, lastSend: 0,
+
+  start() {
+    show($('player'));
+    try { this.pid = sessionStorage.getItem('chroma-pid') || ''; $('pName').value = localStorage.getItem('chroma-name') || ''; } catch (e) {}
+    // 창을 복제하면 sessionStorage도 복사되므로 로컬 테스트 창은 항상 새 id
+    this.local = params.get('local') === '1';
+    if (!this.pid || this.local) { this.pid = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); try { sessionStorage.setItem('chroma-pid', this.pid); } catch (e) {} }
+    if (this.local) $('pName').value = '테스터' + Math.floor(10 + Math.random() * 90);
+    const clean = s => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    $('pCode').value = clean(params.get('room') || '');
+    $('pCode').onchange = () => { $('pCode').value = clean($('pCode').value); };
+    $('pGo').onclick = () => this.join();
+    $('pJoin').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') this.join(); };
+    ($('pCode').value ? $('pName') : $('pCode')).focus();
+    this.bindMixer();
+    addEventListener('pagehide', () => { if (this.joined) this.send({ t: 'bye' }); });
+    const back = () => { if (this.code && document.visibilityState === 'visible') { keepAwake(); this.connect(); this.sendJoin(); } };
+    document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('pageshow', back);
+    const raf = () => { this.frame(); requestAnimationFrame(raf); };
+    raf();
+  },
+  join() {
+    const code = $('pCode').value.trim().toUpperCase(), name = $('pName').value.trim();
+    if (!/^[A-Z]{4}$/.test(code)) { $('pErr').textContent = '전광판에 보이는 방 코드 4자리를 입력하세요'; return; }
+    if (!name) { $('pErr').textContent = '닉네임을 입력하세요'; return; }
+    if (code !== this.code && this.conn) { this.conn.close(); this.conn = null; }
+    if (code !== this.code) this.endRelays();
+    this.code = code; this.name = name; this.began = Date.now(); this.lastDial = 0;
+    try { if (!this.local) localStorage.setItem('chroma-name', name); } catch (e) {}
+    $('pGo').disabled = true; $('pGo').textContent = '연결 중…'; $('pErr').textContent = '';
+    this.connect();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.beat(), 1500);
+  },
+  beat() {
+    const now = Date.now();
+    if (!this.joined) {
+      this.connect(); this.sendJoin();
+      if (now - this.began > 3000) this.openRelays();
+      if (now - this.began > 12000) {
+        $('pErr').textContent = '아직 방을 못 찾았어요. 방 코드가 전광판과 같은지 확인하세요. 계속 안 되면 와이파이를 끄고 LTE/5G로 바꿔 보세요. 연결은 계속 시도하고 있어요.';
+        $('pGo').disabled = false; $('pGo').textContent = '다시 시도';
+      }
+      return;
+    }
+    if (now - (this.lastPing || 0) > 2900) { this.lastPing = now; this.send({ t: 'ping' }); }
+    const lost = now - this.lastRx > 8000;
+    show($('pConn'), lost);
+    if (lost) {
+      if (this.conn && now - this.lastDial > 8000) { this.conn.close(); this.conn = null; }
+      this.connect(); this.openRelays(); this.sendJoin();
+    }
+  },
+  connect() {
+    if (this.local) {
+      if (this.bc) return;
+      this.bc = new BroadcastChannel(PREFIX + this.code);
+      this.bc.onmessage = ({ data: d }) => { if (d && d.to === this.pid) this.onMsg(d.msg); };
+      this.sendJoin(); return;
+    }
+    if (typeof Peer === 'undefined') { this.openRelays(); return; }
+    if (!this.peer || this.peer.destroyed) {
+      const peer = this.peer = new Peer();
+      peer.on('open', () => this.dial());
+      peer.on('error', () => {}); // 재시도는 beat()가 맡음
+    } else if (this.peer.disconnected) { try { this.peer.reconnect(); } catch (e) { this.peer.destroy(); } }
+    else if (this.peer.open && !(this.conn && this.conn.open) && Date.now() - this.lastDial > 6000) this.dial();
+  },
+  dial() {
+    if (this.conn && this.conn.open) return;
+    this.lastDial = Date.now();
+    const conn = this.conn = this.peer.connect(PREFIX + this.code, { reliable: true });
+    if (!conn) return;
+    conn.on('open', () => this.sendJoin());
+    conn.on('data', m => this.onMsg(m));
+    conn.on('close', () => { if (this.conn === conn) { this.conn = null; if (this.joined) { this.openRelays(); this.connect(); } } });
+  },
+  openRelays() {
+    if (this.local || this.relayOn) return;
+    this.relayOn = true;
+    const code = this.code, topic = topicPlayer(code, this.pid);
+    whenMqtt(() => {
+      if (!this.relayOn || code !== this.code) return;
+      this.relays = RELAYS.map(r => {
+        const c = relayConnect(r);
+        c.on('connect', () => c.subscribe(topic, () => this.sendJoin()));
+        c.on('error', () => {});
+        c.on('message', (t, buf) => {
+          // 호스트의 답이 먼저 온 중계 하나만 남김
+          if (this.relays.length > 1) { this.relays.forEach(x => { if (x !== c) x.end(true); }); this.relays = [c]; }
+          try { this.onMsg(JSON.parse(buf.toString())); } catch (e) {}
+        });
+        return c;
+      });
+    });
+  },
+  endRelays() { this.relays.forEach(c => c.end(true)); this.relays = []; this.relayOn = false; },
+  p2p() { return this.conn && this.conn.open; },
+  sendJoin() { if (this.code) this.send({ t: 'join', pid: this.pid, name: this.name }); },
+  send(m) {
+    try {
+      if (this.local) this.bc.postMessage({ from: this.pid, msg: m });
+      else if (this.p2p()) this.conn.send(m);
+      else for (const c of this.relays) if (c.connected) c.publish(topicHost(this.code), JSON.stringify({ from: this.pid, msg: m }));
+    } catch (e) {}
+  },
+  onMsg(m) {
+    if (!m || typeof m !== 'object') return;
+    this.lastRx = Date.now(); show($('pConn'), false);
+    if (m.t === 'rejoin') this.sendJoin();
+    else if (m.t === 'full') { clearInterval(this.timer); $('pErr').textContent = `방이 가득 찼어요 (최대 ${CFG.maxPlayers}명)`; $('pGo').disabled = false; $('pGo').textContent = '다시 시도'; }
+    else if (m.t === 'st' && m.q > this.stQ) {
+      this.stQ = m.q;
+      if (!this.joined) { this.joined = true; keepAwake(); vibrate(40); document.activeElement && document.activeElement.blur(); }
+      const prev = this.st; this.st = m; this.deadline = Date.now() + m.left;
+      // 라운드가 바뀌었거나 새로고침한 경우에만 서버 값으로 맞춤 (재접속 때 내 조작을 덮지 않게)
+      if (!prev || prev.rd !== m.rd || prev.ph !== m.ph && m.ph !== 'result') { this.rgb = [...m.rgb]; this.lock = m.lock; this.frozen = false; this.dirty = false; }
+      else if (m.ph === 'play') this.dirty = true; // 재접속: 내 화면의 색을 호스트에 다시 알림
+      if (m.res && !(prev && prev.res)) vibrate(80);
+      if (m.ph === 'final' && (!prev || prev.ph !== 'final')) vibrate(80);
+      this.render();
+    }
+  },
+
+  /* ---------- 조색 ---------- */
+  canMix() { return this.st && this.st.ph === 'play' && !this.lock && !this.frozen; },
+  bindMixer() {
+    document.querySelectorAll('.sld').forEach(el => {
+      const i = +el.dataset.c;
+      const at = e => { const r = el.getBoundingClientRect(), h = r.height; this.set(i, (e.clientX - r.left - h / 2) / (r.width - h) * 255); };
+      el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); at(e); });
+      el.addEventListener('pointermove', e => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+      el.addEventListener('contextmenu', e => e.preventDefault());
+      el.addEventListener('keydown', e => {
+        const d = { ArrowRight: 3, ArrowUp: 3, ArrowLeft: -3, ArrowDown: -3, PageUp: 25, PageDown: -25 }[e.key];
+        if (d) { e.preventDefault(); this.set(i, this.rgb[i] + d); }
+      });
+    });
+    $('pLock').onclick = () => {
+      if (this.st.ph !== 'play' || this.frozen) return;
+      this.lock = !this.lock; vibrate(80); this.push(true); this.renderMix();
+    };
+  },
+  set(i, v) {
+    if (!this.canMix()) return;
+    this.rgb[i] = clamp(Math.round(v), 0, 255); this.dirty = true; this.renderMix();
+  },
+  push(force) {
+    const now = Date.now();
+    if (!force && now - this.lastSend < (this.local || this.p2p() ? 70 : 200)) return;
+    this.lastSend = now; this.dirty = false;
+    this.send({ t: 'c', rd: this.st.rd, q: this.msgQ = Math.max((this.msgQ || 0) + 1, now), c: this.rgb, k: this.lock });
+  },
+  frame() {
+    const s = this.st; if (!s) return;
+    if (s.ph !== 'play') { $('pClock').textContent = ''; return; }
+    const left = Math.max(0, this.deadline - Date.now());
+    $('pClock').textContent = (Math.ceil(left / 100) / 10).toFixed(1); $('pClock').classList.toggle('hot', left <= 5000);
+    if (!this.frozen && left <= CFG.freeze) { this.frozen = true; this.push(true); this.renderMix(); } // 마감 0.5초 전: 자동 제출
+    else if (this.dirty) this.push();
+  },
+  renderMix() {
+    $('pView').style.backgroundColor = css(this.rgb);
+    $('pView').innerHTML = this.frozen ? '<span>제출 완료</span>' : this.lock ? '<span>🔒 고정됨</span>' : '';
+    $('pMix').classList.toggle('locked', this.lock || this.frozen);
+    document.querySelectorAll('.sld').forEach((el, i) => {
+      el.style.setProperty('--v', this.rgb[i] / 255); el.setAttribute('aria-valuenow', this.rgb[i]);
+      el.firstElementChild.textContent = this.st.num ? this.rgb[i] : '';
+    });
+    $('pLock').setAttribute('aria-pressed', this.lock); $('pLock').textContent = this.lock ? '고정 풀고 다시 섞기' : '색상 고정'; $('pLock').disabled = this.frozen;
+  },
+  render() {
+    const s = this.st, play = s.ph === 'play';
+    show($('pJoin'), false); show($('pTop')); show($('pMix'), play); show($('pClock'), play); show($('pMsg'), !play);
+    $('pNick').textContent = s.name; $('pScore').textContent = fmt(s.score) + 'P';
+    if (play) { this.renderMix(); return; }
+    const say = (h, p) => `<h2 class="disp">${h}</h2><p>${p}</p>`;
+    let html = '';
+    if (s.ph === 'lobby') html = say('입장 완료', '호스트가 게임을 시작할 때까지 기다려 주세요.');
+    else if (s.ph === 'intro') html = say(`라운드 ${s.rd}`, '고개를 들어 전광판을 보세요.<br>곧 목표 색상이 나타나요.');
+    else if (s.ph === 'result' && s.res) {
+      const r = s.res;
+      html = `<div class="cmp"><i style="background:${css(r.target)}"><span>${esc(r.tn)}</span></i><i style="background:${css(r.rgb)}"><span>내 색</span></i></div><div class="big disp num">${r.match.toFixed(1)}%</div><h2 class="disp">${r.of}명 중 ${r.rank}위</h2><p class="num">+${fmt(r.pts)}P${r.bonus ? ` (순위 보너스 ${r.bonus}P 포함)` : ''}</p>`;
+    } else if (s.ph === 'result') html = say('제출 완료', '전광판에서 순위를 공개하고 있어요.');
+    else html = `<div class="big disp">${s.rank}위</div><h2 class="disp num">${fmt(s.score)}P</h2><p>${s.rank === 1 ? '오늘 최고의 조색사예요. 축하해요!' : `${s.of}명 중 ${s.rank}위로 마쳤어요. 수고했어요!`}</p>`;
+    $('pMsg').innerHTML = html;
+  },
+};
+
+/* =========================================================
+   시작: ?role=host 는 바로 전광판, ?room=코드 (QR)는 바로 참가자 입장
+   ========================================================= */
+function begin(role) { show($('home'), false); (role === 'host' ? Host : Player).start(); }
+document.querySelectorAll('[data-role]').forEach(b => { b.onclick = () => { if (b.dataset.role === 'host') SFX.init(); begin(b.dataset.role); }; });
+if (params.get('role') === 'host') begin('host');
+else if (params.get('role') === 'player' || params.get('room')) begin('player');
+</script>
+</body>
+</html>
