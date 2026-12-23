@@ -184,3 +184,63 @@ html, body {
 #debugPanel input[type=range] { width: 100%; }
 #debugPanel .row { display: flex; justify-content: space-between; }
 #debugPanel button { margin-top: 8px; width: 100%; }
+
+/* =====================================================================
+   3단계: 뽑기방 화면 / 상점 섹션 / 오프라인 팝업
+   ===================================================================== */
+#actionBar .bar-btn { font-size: 14px; padding: 0 4px; line-height: 1.1; }
+#arcadeBtn { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#arcadeBtn small { font-size: 11px; color: #ffe14d; font-weight: 800; }
+#arcadeBtn small:empty { display: none; }
+#arcadeBtn.on { border-color: #ffe14d; background: rgba(255,225,77,0.15); }
+
+#controls { position: relative; }
+#floorPanel {
+  display: none; position: absolute; inset: 8px 16px 14px;
+  align-items: center; gap: 12px; padding: 10px 12px;
+  background: rgba(0,0,0,0.35); border: 2px solid rgba(255,255,255,0.12); border-radius: 18px;
+}
+#app.floor-view #lever, #app.floor-view #dropBtn { visibility: hidden; }
+#app.floor-view #floorPanel { display: flex; }
+.fp-info { flex: 1; min-width: 0; }
+.fp-title { font-weight: 900; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-line { font-size: 13px; margin-top: 3px; }
+.fp-line b { color: #ffe14d; }
+.fp-line.dim { opacity: 0.6; font-size: 12px; }
+.fp-btn, .up-buy {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+}
+.fp-btn {
+  flex: none; min-width: 100px; height: 64px; border-radius: 16px; border: none;
+  background: radial-gradient(circle at 35% 30%, #fff6b8, #ffd23f 50%, #e09a00);
+  color: #3a1f00; font: 900 17px inherit; font-family: inherit; box-shadow: 0 5px 0 #a86a00;
+}
+.fp-btn small, .up-buy small { font-size: 11px; font-weight: 800; opacity: 0.75; }
+.fp-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #a86a00; }
+.fp-btn:disabled { background: #4a3a60; color: rgba(255,255,255,0.5); box-shadow: none; }
+.fp-btn.play { background: linear-gradient(#ff8fb1, #ff4f8b); color: #fff; box-shadow: 0 5px 0 #a3194f; }
+
+.shop-sec { font-size: 13px; font-weight: 900; opacity: 0.7; margin: 4px 2px -2px; }
+
+.modal { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(10,4,20,0.7); padding: 24px; }
+.modal[hidden] { display: none; }
+.modal-card {
+  width: 100%; max-width: 340px; text-align: center; padding: 22px 18px 16px;
+  background: #2b1a42; border: 3px solid #ff6fa3; border-radius: 24px;
+  animation: pop 0.35s ease-out;
+}
+.modal-emoji { font-size: 46px; }
+.modal-title { font-size: 22px; font-weight: 900; margin-top: 4px; }
+.modal-sub { font-size: 14px; opacity: 0.8; margin-top: 6px; }
+.modal-coins { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 34px; font-weight: 900; color: #ffe14d; margin: 14px 0; font-variant-numeric: tabular-nums; }
+.modal-coins .coin-icon { width: 30px; height: 30px; }
+.modal-btn {
+  display: block; width: 100%; height: 54px; margin-top: 10px; border-radius: 16px; border: none;
+  background: radial-gradient(circle at 35% 30%, #fff6b8, #ffd23f 50%, #e09a00);
+  color: #3a1f00; font: 900 18px inherit; font-family: inherit; box-shadow: 0 4px 0 #a86a00;
+}
+.modal-btn.ad { background: linear-gradient(#ff8a3d, #e2457f); color: #fff; box-shadow: 0 4px 0 #9c2350; }
+.modal-btn:active { transform: translateY(3px); }
+.modal-note { font-size: 11px; opacity: 0.5; margin-top: 10px; }
+#debugPanel.folded { width: auto; }
+#debugPanel #dbgFold { margin-top: 0; }

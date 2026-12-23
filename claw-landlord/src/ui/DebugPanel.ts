@@ -23,16 +23,17 @@ const KNOBS: [group: keyof typeof CONFIG, key: string, min: number, max: number,
   ['claw', 'openAngle', 0.2, 1.1, 0.02, '벌림 각도'],
 ];
 
-export function mountDebugPanel(onToggleOverlay: (on: boolean) => void, onChange: () => void, onCheatCoins: () => void): void {
+export function mountDebugPanel(onToggleOverlay: (on: boolean) => void, onChange: () => void, onCheatCoins: (amount: number) => void): void {
   const el = document.createElement('div');
   el.id = 'debugPanel';
-  let html = '<b>손맛 튜닝</b> <label><input type="checkbox" id="dbgOverlay" checked> 충돌선 표시</label>';
+  let html = '<button id="dbgFold">▾ 접기</button><div id="dbgBody"><b>손맛 튜닝</b> <label><input type="checkbox" id="dbgOverlay" checked> 충돌선 표시</label>';
   KNOBS.forEach(([g, k, min, max, step, label], i) => {
     const v = (CONFIG[g] as Group)[k] as number;
     html += `<label><div class="row"><span>${label}</span><span id="dbgv${i}">${v}</span></div>
       <input type="range" id="dbg${i}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
   });
   html += '<button id="dbgCopy">현재 값 복사</button><button id="dbgCoins">코인 +1000 (테스트)</button>';
+  html += '<button id="dbgCoinsBig">코인 +10만 (테스트)</button></div>';
   el.innerHTML = html;
   document.body.appendChild(el);
   // 패널 위 터치가 게임으로 새지 않게
@@ -46,7 +47,16 @@ export function mountDebugPanel(onToggleOverlay: (on: boolean) => void, onChange
       onChange();
     });
   });
-  document.getElementById('dbgCoins')!.addEventListener('click', onCheatCoins);
+  document.getElementById('dbgCoins')!.addEventListener('click', () => onCheatCoins(1000));
+  document.getElementById('dbgCoinsBig')!.addEventListener('click', () => onCheatCoins(100000));
+  // 폰에서 패널이 버튼을 가리지 않게 접기
+  const fold = document.getElementById('dbgFold')!;
+  const body = document.getElementById('dbgBody')!;
+  fold.addEventListener('click', () => {
+    body.hidden = !body.hidden;
+    fold.textContent = body.hidden ? '▸ 튜닝' : '▾ 접기';
+    el.classList.toggle('folded', body.hidden);
+  });
   const overlay = document.getElementById('dbgOverlay') as HTMLInputElement;
   overlay.addEventListener('change', () => onToggleOverlay(overlay.checked));
   onToggleOverlay(true);

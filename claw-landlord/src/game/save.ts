@@ -15,7 +15,11 @@ export interface GameState {
   boostUntil: number; // 광고 부스트 끝나는 시각 (Date.now() 기준 ms)
   /** 도감용 기록: "인형id:등급" → 뽑은 횟수 */
   collection: Record<string, number>;
-  lastSeen: number; // 마지막 저장 시각 (3단계 오프라인 수익 계산용)
+  lastSeen: number; // 마지막 저장 시각 (오프라인 수익 계산용)
+  // ---- 3단계: 뽑기방 ----
+  machines: number; // 가진 기계 수 (1 = 1호기만)
+  alba: number[]; // 기계별 알바 레벨 (alba[k-1] = k호기, 0 = 미고용, 1호기는 항상 0)
+  autoEarned: number; // 알바들이 번 코인 합계 (통계용)
 }
 
 export function newGame(): GameState {
@@ -28,6 +32,9 @@ export function newGame(): GameState {
     boostUntil: 0,
     collection: {},
     lastSeen: Date.now(),
+    machines: 1,
+    alba: new Array(CONFIG.arcade.maxMachines).fill(0),
+    autoEarned: 0,
   };
 }
 
@@ -43,6 +50,13 @@ export function loadGame(): GameState {
     for (const id of UPGRADE_IDS) {
       upgrades[id] = Math.min(CONFIG.upgrades[id].max, Math.floor(num(d.upgrades?.[id], 0)));
     }
+    const A = CONFIG.arcade;
+    const machines = Math.max(1, Math.min(A.maxMachines, Math.floor(num(d.machines, 1))));
+    const alba = base.alba.map((_, i) => {
+      if (i === 0 || i >= machines) return 0; // 1호기 / 아직 없는 기계는 알바 없음
+      const v = Array.isArray(d.alba) ? d.alba[i] : 0;
+      return Math.min(A.alba.maxLevel, Math.floor(num(v, 0)));
+    });
     return {
       version: 1,
       coins: num(d.coins, 0),
@@ -51,7 +65,11 @@ export function loadGame(): GameState {
       upgrades,
       boostUntil: num(d.boostUntil, 0),
       collection: d.collection && typeof d.collection === 'object' ? d.collection : {},
-      lastSeen: num(d.lastSeen, Date.now()),
+      lastSeen: Math.min(num(d.lastSeen, Date.now()), Date.now()),
+      // 2단계 저장에는 없던 값 → 기본값으로 채움
+      machines,
+      alba,
+      autoEarned: num(d.autoEarned, 0),
     };
   } catch {
     return base;
