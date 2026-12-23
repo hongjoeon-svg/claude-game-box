@@ -218,6 +218,31 @@ HG.hud = {
     ctx.fillStyle = '#ffe14d';
     ctx.fillText(label, L.W - 26, y + 18);
     this._coinPill = { x: L.W - 12 - w / 2, y: y + 17 };
+
+    // 도감 · 소리 버튼 (낚시 대기 중이거나 항구에서만)
+    if ((g.state === 'ready' && !g.charging && !g.modal) || g.state === 'harbor') {
+      // 항구에선 가게 간판·상인을 피해 코인 아래로
+      const harbor = g.state === 'harbor';
+      const sx = harbor ? L.W - 12 - 40 : L.W - 12 - w - 8 - 40;
+      const by = harbor ? y + 42 : y;
+      HG.ui.button(ctx, 'sound', sx, by, 40, 34, {
+        label: HG.sfx.on ? '🔊' : '🔇', size: 17, color: 'rgba(20,40,60,0.55)', radius: 17,
+        onTap: () => HG.sfx.toggle(),
+      });
+      HG.ui.button(ctx, 'open-dex', sx - 48, by, 40, 34, {
+        label: '📖', size: 17, color: 'rgba(20,40,60,0.55)', radius: 17,
+        onTap: () => HG.dex.open(g),
+      });
+      if (HG.dex.claimable()) {
+        ctx.fillStyle = '#ff3b30';
+        ctx.beginPath();
+        ctx.arc(sx - 48 + 36, by + 4, 6 + Math.sin(g.t * 6), 0, U.TAU);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
+    }
   },
 
   coinPillCenter() {
@@ -478,6 +503,28 @@ HG.hud = {
     ctx.strokeStyle = '#1d2a3a';
     ctx.stroke();
 
+    // 특별한 녀석이면 뒤에서 빛이 돎
+    const special = f.isBoss || f.isFirst || (f.v && f.v !== 'normal');
+    if (special) {
+      const col = f.v === 'golden' ? '255,200,40' : f.v === 'rare' ? '90,200,255' : f.isBoss ? '255,90,60' : '255,210,120';
+      ctx.save();
+      U.roundRect(ctx, -cw / 2 + 3, -ch / 2 + 3, cw - 6, ch - 6, 22);
+      ctx.clip();
+      ctx.translate(0, -18);
+      ctx.rotate(g.t * 0.4);
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(U.TAU / 12);
+        ctx.fillStyle = `rgba(${col},${i % 2 ? 0.16 : 0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-40, -ch);
+        ctx.lineTo(40, -ch);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 리본
     U.roundRect(ctx, -90, -ch / 2 - 22, 180, 44, 22);
     ctx.fillStyle = '#ff5a3c';
@@ -532,6 +579,16 @@ HG.hud = {
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillText(f.sp.grade, 0, ny + 34);
+    if (f.v && f.v !== 'normal') {
+      const V = CONFIG.variants[f.v];
+      const vt = `${V.name} 변종 ×${V.priceMul}`;
+      const vw = ctx.measureText(vt).width + 18;
+      U.roundRect(ctx, gw / 2 + 6, ny + 22, vw, 22, 11);
+      ctx.fillStyle = f.v === 'golden' ? '#e0a800' : '#0ea5e9';
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(vt, gw / 2 + 6 + vw / 2, ny + 34);
+    }
 
     ctx.font = U.font(22, 900);
     ctx.fillStyle = '#c2410c';
@@ -559,7 +616,7 @@ HG.hud = {
     }
 
     // 첫 포획 / 최고 기록 도장
-    const badge = f.isBoss ? (f.isFirst ? '첫 격파!' : '재격파!') : f.isFirst ? '첫 포획!' : f.isBest ? '최고 기록!' : null;
+    const badge = f.isBoss ? (f.isFirst ? '첫 격파!' : '재격파!') : f.isFirst ? '도감 등록!' : f.isNewVariant ? '새 변종!' : f.isBest ? '최고 기록!' : null;
     if (badge) {
       ctx.save();
       ctx.translate(cw / 2 - 52, -ch / 2 + 112);
@@ -569,7 +626,7 @@ HG.hud = {
       ctx.font = U.font(16, 900);
       const bw = ctx.measureText(badge).width + 20;
       U.roundRect(ctx, -bw / 2, -15, bw, 30, 8);
-      ctx.fillStyle = f.isFirst ? '#22a86b' : '#e8473c';
+      ctx.fillStyle = f.isFirst ? '#22a86b' : f.isNewVariant ? '#2f7fd6' : '#e8473c';
       ctx.fill();
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#1d2a3a';

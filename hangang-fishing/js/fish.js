@@ -14,9 +14,11 @@ HG.fish = {
     const bias = HG.U.clamp(1.6 - d * 1.1, 0.5, 1.6);
     const t = Math.pow(Math.random(), bias);
     const kg = HG.U.lerp(sp.weight[0], sp.weight[1], t);
+    const v = this.rollVariant();
     return {
       id: chosen.id,
-      sp,
+      v,
+      sp: this.variantSp(chosen.id, v),
       kg: Math.round(kg * 100) / 100,
       size: t, // 0~1 상대 크기 (그리기용)
       quote: HG.U.pick(sp.quotes),
@@ -27,7 +29,113 @@ HG.fish = {
    * 물고기 그리기. 머리가 왼쪽을 봄.
    * o: { len, rot, flip, wag(-1~1 꼬리), face(표정 덮어쓰기), alpha, blink }
    */
+  // ── 변종 ──
+  // 변종 고르기 (CONFIG.variants 의 chance 대로)
+  rollVariant() {
+    let r = Math.random();
+    for (const [k, v] of Object.entries(CONFIG.variants)) {
+      if ((r -= v.chance) < 0) return k;
+    }
+    return 'normal';
+  },
+
+  _vcache: {},
+  // 변종 색으로 바꾼 종 데이터 (sp._v 에 변종 이름)
+  variantSp(id, v) {
+    const sp = CONFIG.fish[id] || CONFIG.bosses[id];
+    if (!v || v === 'normal') return sp;
+    const key = id + ':' + v;
+    if (this._vcache[key]) return this._vcache[key];
+    const lk = { ...sp.look };
+    if (v === 'golden') {
+      Object.assign(lk, { colorTop: '#c98a00', color: '#ffd23a', belly: '#fff3b0', fin: '#f0a800', outline: '#5a3a00' });
+    } else if (v === 'rare') {
+      for (const k of ['colorTop', 'color', 'belly', 'fin']) lk[k] = this._hue(lk[k], 165, 1.25);
+    }
+    const out = { ...sp, look: lk, _v: v, name: CONFIG.variants[v].prefix + sp.name };
+    this._vcache[key] = out;
+    return out;
+  },
+
+  // 16진 색의 색상(hue)을 돌림
+  _hue(hex, deg, sat = 1) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (mx + mn) / 2;
+    if (mx !== mn) {
+      const d = mx - mn;
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h /= 6;
+    }
+    h = (h + deg / 360) % 1;
+    s = Math.min(1, s * sat + 0.1);
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => {
+      t = (t + 1) % 1;
+      return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+    };
+    const to = (v) => Math.round(v * 255).toString(16).padStart(2, '0');
+    return '#' + to(f(h + 1 / 3)) + to(f(h)) + to(f(h - 1 / 3));
+  },
+
+  /**
+   * 물고기 그리기 (+ 변종이면 반짝이)
+   * o.silhouette: 도감에서 아직 못 잡은 종 (검은 그림자)
+   */
   draw(ctx, sp, x, y, o = {}) {
+    if (o.silhouette) sp = this._silhouette(sp);
+    const v = sp._v;
+    const L = o.len || 100;
+    const t = o.t != null ? o.t : performance.now() / 1000;
+    if (v === 'golden' || v === 'rare') {
+      const g = ctx.createRadialGradient(x, y, L * 0.1, x, y, L * 0.75);
+      const c = v === 'golden' ? '255,215,80' : '120,220,255';
+      g.addColorStop(0, `rgba(${c},0.45)`);
+      g.addColorStop(1, `rgba(${c},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, L * 0.75, 0, HG.U.TAU);
+      ctx.fill();
+    }
+    this._drawRaw(ctx, sp, x, y, o);
+    if (v === 'golden' || v === 'rare') {
+      ctx.save();
+      ctx.fillStyle = v === 'golden' ? '#fffbe0' : '#e6fbff';
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.9 + t * 0.7;
+        const k = (Math.sin(t * 3 + i * 2.3) + 1) / 2;
+        const px = x + Math.cos(a) * L * 0.45, py = y + Math.sin(a * 1.3) * L * 0.22;
+        const r = L * 0.05 * k;
+        ctx.beginPath();
+        ctx.moveTo(px, py - r * 2);
+        ctx.lineTo(px + r * 0.5, py - r * 0.5);
+        ctx.lineTo(px + r * 2, py);
+        ctx.lineTo(px + r * 0.5, py + r * 0.5);
+        ctx.lineTo(px, py + r * 2);
+        ctx.lineTo(px - r * 0.5, py + r * 0.5);
+        ctx.lineTo(px - r * 2, py);
+        ctx.lineTo(px - r * 0.5, py - r * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  },
+
+  _silhouette(sp) {
+    if (sp._sil) return sp._sil;
+    const c = '#33475b';
+    const lk = { ...sp.look, colorTop: c, color: c, belly: '#3d5468', fin: c, outline: '#1d2a3a', pattern: 'none', lure: false };
+    sp._sil = { ...sp, look: lk, _v: null };
+    return sp._sil;
+  },
+
+  _drawRaw(ctx, sp, x, y, o = {}) {
     const U = HG.U;
     const L = o.len || 100;
     const lk = sp.look;

@@ -31,6 +31,7 @@
   let activePointer = null;
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    HG.sfx.unlock(); // iOS: 첫 터치에서 오디오 켜기
     if (activePointer !== null) {
       // 두 번째 손가락: 감는 중에도 무기 발사 가능
       const p = toLogical(e);
@@ -73,6 +74,9 @@
     const sh = HG.fx.shakeOffset();
     ctx.translate(sh.x, sh.y);
     HG.game.draw(ctx);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    HG.tut.draw(ctx, HG.game);
+    HG.fx.drawOverlay(ctx, LOGICAL_W, canvas.height / (dpr * scale));
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

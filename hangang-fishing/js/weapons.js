@@ -39,12 +39,14 @@ HG.combat = {
       if (!this.hintShown) {
         this.hintShown = true;
         HG.fx.pop('무기가 없어요!', x, y - 20, 'bad');
+        HG.sfx.play('deny');
         g.toast('항구 → 🔫 무기에서 작살을 사면 점프한 물고기를 쏠 수 있어요');
       }
       return false;
     }
     if (this.cd > 0) {
       HG.fx.pop('장전 중…', x, y - 20, 'info');
+      HG.sfx.play('reload');
       return false;
     }
     const L = HG.scene.L;
@@ -61,6 +63,7 @@ HG.combat = {
     this.cd = w.cooldown;
     this.cdMax = w.cooldown;
     HG.haptics.impact('LIGHT');
+    HG.sfx.play('fire_' + w.id);
     return true;
   },
 
@@ -78,6 +81,7 @@ HG.combat = {
     this.cd = Math.max(CONFIG.bossFight.minAttackGap, w.cooldown * cdMul);
     this.cdMax = this.cd;
     HG.haptics.impact('LIGHT');
+    HG.sfx.play('fire_' + w.id);
     return true;
   },
 
@@ -89,6 +93,7 @@ HG.combat = {
     r.struggling = false;
     r.warned = false;
     r.hits = (r.hits || 0) + 1;
+    HG.player.tutMark('jump');
     f.mult = Math.min(T.maxMult, (f.mult || 1) + w.trick);
     r.meters = Math.max(0, r.meters - w.damage);
     if (s.type === 'netgun') r.netT = w.stun;
@@ -97,6 +102,8 @@ HG.combat = {
     g.slowmo(T.slowmo);
     HG.fx.shake(s.type === 'rocket' ? CONFIG.fx.shakeOnHit * 1.8 : CONFIG.fx.shakeOnHit);
     HG.haptics.impact('HEAVY');
+    HG.sfx.play('hitS', { type: s.type });
+    HG.fx.flash(s.type === 'rocket' ? 0.5 : 0.25);
     this._impactFx(s.type, x, y);
     HG.fx.pops = HG.fx.pops.filter((p) => p.text !== '점프!');
     HG.fx.pop(`트릭샷 ×${f.mult.toFixed(1)}`, x, y - 40, 'big');
@@ -111,6 +118,7 @@ HG.combat = {
 
   _miss(g, s) {
     HG.fx.pop('빗나감!', s.tx, s.ty - 16, 'bad');
+    HG.sfx.play('miss');
     if (s.ty > HG.scene.L.horizonY) HG.fx.splash(s.tx, s.ty, 6, 0.6);
   },
 

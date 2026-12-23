@@ -16,6 +16,9 @@ HG.save = {
       region: 'hangang',    // 지금 낚시하는 지역
       bosses: [],           // 쓰러뜨린 보스 id
       ending: false,        // 엔딩 봤는지
+      dexClaimed: [],       // 받은 도감 보상 ('hangang', 'rare', 'golden' …)
+      tut: {},              // 튜토리얼 단계별 완료 { cast: true, … }
+      sound: true,          // 효과음 켜짐
       basket: [],          // 아직 안 판 물고기 [{ id, kg, mult }]
       lastEscaped: [],     // 아이스박스가 넘쳐 놓친 물고기 (6단계: 광고 보고 되살리기)
       stats: {
@@ -24,6 +27,7 @@ HG.save = {
         best: {},          // 종별 최고 무게 { bungeo: 0.82 }
         count: {},         // 종별 누적 마릿수
         regionCount: {},   // 지역별 누적 마릿수 (보스 도전 조건)
+        variants: {},      // 종별 변종 마릿수 { bungeo: { normal: 3, golden: 1 } }
       },
     };
   },
@@ -47,6 +51,16 @@ HG.save = {
     d.stats.best = d.stats.best || {};
     d.stats.count = d.stats.count || {};
     d.stats.regionCount = d.stats.regionCount || {};
+    d.stats.variants = d.stats.variants || {};
+    // 예전 저장(변종 기록 전): 잡은 종은 일반 변종으로 기록
+    for (const id of Object.keys(d.stats.count)) {
+      if (!d.stats.variants[id] && CONFIG.fish[id]) d.stats.variants[id] = { normal: d.stats.count[id] };
+    }
+    if (!Array.isArray(d.dexClaimed)) d.dexClaimed = [];
+    if (!d.tut || typeof d.tut !== 'object') d.tut = {};
+    // 이미 진행한 저장이면 기본 튜토리얼은 건너뜀
+    if (d.stats.caught > 0) Object.assign(d.tut, { cast: true, bite: true, reel: true });
+    d.sound = d.sound !== false;
     d.weapons = { ...base.weapons, ...(d.weapons || {}) };
     d.weapons.owned = (d.weapons.owned || []).filter((id) => CONFIG.weapons[id]);
     if (!d.weapons.owned.includes(d.weapons.equipped)) d.weapons.equipped = d.weapons.owned[0] || null;
@@ -110,7 +124,8 @@ HG.player = {
   // f.mult: 트릭샷 배수 (없으면 1)
   price(f) {
     const sp = CONFIG.fish[f.id];
-    return Math.round((sp.basePrice + sp.pricePerKg * f.kg) * (f.mult || 1));
+    const vm = (CONFIG.variants[f.v] || CONFIG.variants.normal).priceMul;
+    return Math.round((sp.basePrice + sp.pricePerKg * f.kg) * (f.mult || 1) * vm);
   },
 
   coolerCap() {
@@ -218,14 +233,18 @@ HG.player = {
   addCatch(f) {
     const st = this.d.stats;
     st.regionCount[this.d.region] = (st.regionCount[this.d.region] || 0) + 1;
-    this.d.basket.push({ id: f.id, kg: f.kg, mult: f.mult || 1 });
+    this.d.basket.push({ id: f.id, kg: f.kg, mult: f.mult || 1, v: f.v || 'normal' });
+    const vs = st.variants[f.id] || (st.variants[f.id] = {});
+    const v = f.v || 'normal';
+    const isNewVariant = !vs[v];
+    vs[v] = (vs[v] || 0) + 1;
     st.caught++;
     st.count[f.id] = (st.count[f.id] || 0) + 1;
     const isBest = !(st.best[f.id] >= f.kg);
     const isFirst = st.count[f.id] === 1;
     if (isBest) st.best[f.id] = f.kg;
     HG.save.persist();
-    return { isBest, isFirst };
+    return { isBest, isFirst, isNewVariant };
   },
 
   sellAll() {
@@ -235,6 +254,56 @@ HG.player = {
     this.d.basket = [];
     HG.save.persist();
     return total;
+  },
+
+  // ── 도감 ──
+  hasVariant(id, v) {
+    const vs = this.d.stats.variants[id];
+    return !!(vs && vs[v]);
+  },
+
+  caughtSpecies(id) {
+    return !!this.d.stats.count[id];
+  },
+
+  // 받을 수 있는 도감 보상 목록 [{ key, label, reward, done, claimed }]
+  dexGoals() {
+    const D = CONFIG.dex;
+    const all = Object.keys(CONFIG.fish);
+    const goals = CONFIG.regions.map((r) => ({
+      key: r.id, label: `${r.name} 완성`, reward: D.regionReward[r.id] || 0,
+      have: r.fish.filter((id) => this.caughtSpecies(id)).length, need: r.fish.length,
+    }));
+    goals.push({ key: 'rare', label: '💎 희귀 변종 전부', reward: D.rareReward,
+      have: all.filter((id) => this.hasVariant(id, 'rare')).length, need: all.length });
+    goals.push({ key: 'golden', label: '✨ 황금 변종 전부', reward: D.goldenReward,
+      have: all.filter((id) => this.hasVariant(id, 'golden')).length, need: all.length });
+    for (const g of goals) {
+      g.done = g.have >= g.need;
+      g.claimed = this.d.dexClaimed.includes(g.key);
+    }
+    return goals;
+  },
+
+  claimDex(key) {
+    const g = this.dexGoals().find((x) => x.key === key);
+    if (!g || !g.done || g.claimed) return 0;
+    this.d.dexClaimed.push(key);
+    this.d.coins += g.reward;
+    this.d.stats.earned += g.reward;
+    HG.save.persist();
+    return g.reward;
+  },
+
+  // ── 튜토리얼 ──
+  tutDone(k) {
+    return !!this.d.tut[k];
+  },
+
+  tutMark(k) {
+    if (this.d.tut[k]) return;
+    this.d.tut[k] = true;
+    HG.save.persist();
   },
 
   nextCost(key) {

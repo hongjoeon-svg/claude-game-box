@@ -75,6 +75,8 @@ HG.harbor = {
     }
     HG.fx.pop(`+${total.toLocaleString()} 코인`, L.W / 2, lay.pBottom - 90, 'big');
     HG.haptics.notify('SUCCESS');
+    HG.sfx.play('sell');
+    HG.player.tutMark('sell');
   },
 
   buy(key) {
@@ -82,8 +84,10 @@ HG.harbor = {
       this.say('buy');
       this.flash = { key, t: 0 };
       HG.haptics.notify('SUCCESS');
+      HG.sfx.play('buy');
     } else {
       this.say('poor');
+      HG.sfx.play('deny');
     }
   },
 
@@ -117,7 +121,7 @@ HG.harbor = {
         label, size: 14,
         color: this.tab === id ? '#2f7fd6' : '#c9d3dd',
         textColor: this.tab === id ? '#fff' : '#3b4a5a',
-        onTap: () => { this.tab = id; },
+        onTap: () => { this.tab = id; if (id === 'shop') HG.player.tutMark('shop'); },
       });
     });
 
@@ -380,8 +384,10 @@ HG.harbor = {
       this.say('weapon');
       this.flash = { key: id, t: 0 };
       HG.haptics.notify('SUCCESS');
+      HG.sfx.play('buy');
     } else {
       this.say('poor');
+      HG.sfx.play('deny');
     }
   },
 

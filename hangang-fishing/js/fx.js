@@ -3,7 +3,10 @@ HG.fx = {
   parts: [],
   pops: [],
   rings: [],
+  confettis: [],
+  stars: [],
   shakeMag: 0,
+  flashA: 0,
 
   reset() {
     this.parts.length = 0;
@@ -34,6 +37,34 @@ HG.fx = {
     this.pops.push({ text, x, y, t: 0, max: style === 'big' ? 1.3 : 1.0, style });
   },
 
+  // 화면 전체 하얗게 번쩍 (a: 0~1)
+  flash(a = 0.4) {
+    this.flashA = Math.max(this.flashA, a);
+  },
+
+  // 위에서 쏟아지는 색종이
+  confetti(n = 70) {
+    const L = HG.scene.L, U = HG.U;
+    const cols = ['#ff5a3c', '#ffd23a', '#22a86b', '#2f7fd6', '#a855f7', '#ff7ab6'];
+    for (let i = 0; i < n; i++) {
+      this.confettis.push({
+        x: U.rand(0, L.W), y: U.rand(-L.H * 0.3, -10),
+        vx: U.rand(-40, 40), vy: U.rand(80, 200),
+        rot: U.rand(0, 6), vr: U.rand(-8, 8),
+        w: U.rand(5, 9), h: U.rand(8, 14), color: U.pick(cols), life: U.rand(2.5, 4),
+      });
+    }
+  },
+
+  // 반짝이 별이 퍼짐
+  sparkle(x, y, n = 10, color = '#fff3a0', spread = 1) {
+    const U = HG.U;
+    for (let i = 0; i < n; i++) {
+      const a = U.rand(0, U.TAU), v = U.rand(40, 150) * spread;
+      this.stars.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: U.rand(3, 7), life: U.rand(0.5, 1), max: 1, color });
+    }
+  },
+
   shake(mag) {
     this.shakeMag = Math.max(this.shakeMag, mag);
   },
@@ -51,6 +82,41 @@ HG.fx = {
     for (const p of this.pops) p.t += dt;
     this.pops = this.pops.filter((p) => p.t < p.max);
     this.shakeMag = Math.max(0, this.shakeMag - dt * 30);
+    this.flashA = Math.max(0, this.flashA - dt * 4);
+    for (const c of this.confettis) {
+      c.x += (c.vx + Math.sin(c.rot) * 30) * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vr * dt;
+      c.life -= dt;
+    }
+    this.confettis = this.confettis.filter((c) => c.life > 0);
+    for (const s of this.stars) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.94;
+      s.vy *= 0.94;
+      s.life -= dt;
+    }
+    this.stars = this.stars.filter((s) => s.life > 0);
+  },
+
+  // 맨 위 레이어 (카드·UI 위): 색종이, 번쩍임. 흔들림 없이 그림
+  drawOverlay(ctx, W, H) {
+    const U = HG.U;
+    for (const c of this.confettis) {
+      ctx.save();
+      ctx.globalAlpha = U.clamp(c.life, 0, 1);
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.scale(1, Math.abs(Math.cos(c.rot * 1.3)) + 0.2);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    if (this.flashA > 0.01) {
+      ctx.fillStyle = `rgba(255,255,255,${this.flashA * 0.8})`;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
   },
 
   shakeOffset() {
@@ -78,6 +144,11 @@ HG.fx = {
       ctx.arc(p.x, p.y, p.r, 0, U.TAU);
       ctx.fill();
     }
+    for (const s of this.stars) {
+      ctx.globalAlpha = U.clamp(s.life / 0.4, 0, 1);
+      ctx.fillStyle = s.color;
+      this._star4(ctx, s.x, s.y, s.r * (0.6 + 0.4 * Math.sin(s.life * 20)));
+    }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -96,5 +167,19 @@ HG.fx = {
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+  },
+
+  _star4(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 2);
+    ctx.lineTo(x + r * 0.45, y - r * 0.45);
+    ctx.lineTo(x + r * 2, y);
+    ctx.lineTo(x + r * 0.45, y + r * 0.45);
+    ctx.lineTo(x, y + r * 2);
+    ctx.lineTo(x - r * 0.45, y + r * 0.45);
+    ctx.lineTo(x - r * 2, y);
+    ctx.lineTo(x - r * 0.45, y - r * 0.45);
+    ctx.closePath();
+    ctx.fill();
   },
 };

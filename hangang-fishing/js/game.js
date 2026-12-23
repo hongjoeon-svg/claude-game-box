@@ -12,6 +12,7 @@
 //  harbor    : 항구 (판매 · 장비 상점 · 지역 이동)
 //  bossIntro / boss : 보스전 (boss.js)
 //  ending    : 엔딩 (boss.js)
+//  dex       : 물고기 도감 (dex.js)
 
 HG.game = {
   state: 'ready',
@@ -43,6 +44,7 @@ HG.game = {
   },
 
   goHarbor() {
+    HG.player.tutMark('harbor');
     this.charging = false;
     this.modal = null;
     this.warnedThisTrip = false;
@@ -64,6 +66,7 @@ HG.game = {
 
   startBoss() {
     if (this.state !== 'ready' || !HG.player.bossReady()) return;
+    HG.player.tutMark('boss');
     HG.boss.start(this);
   },
 
@@ -100,6 +103,7 @@ HG.game = {
       HG.ending.onPress(this);
       return;
     }
+    if (this.state === 'dex') return;
     this.pressing = true;
     if (this.state === 'boss' || this.state === 'bossIntro') {
       HG.boss.onPress(this, x, y);
@@ -161,7 +165,9 @@ HG.game = {
     };
     this._placeBob();
     this.setState('casting');
+    HG.player.tutMark('cast');
     HG.haptics.impact('LIGHT');
+    HG.sfx.play('cast');
   },
 
   // 파워(0~1) → 던지는 거리 d
@@ -184,11 +190,14 @@ HG.game = {
     for (let i = 0; i < n; i++) nibbles.push(HG.U.rand(0.5, Math.max(0.6, wait - 0.6)));
     nibbles.sort((a, b) => a - b);
     this.wait = { total: wait, nibbles };
+    // 첫 낚시는 쉽게: 가짜 입질 없이 금방 입질
+    if (!HG.player.tutDone('bite')) this.wait = { total: CONFIG.tutorial.firstWait, nibbles: [] };
     this.setState('waiting');
   },
 
   _earlyStrike() {
     HG.fx.pop('헛챔질!', this.bob.x, this.bob.y - 30, 'bad');
+    HG.sfx.play('miss');
     this._fail('너무 일찍 챘어요', '찌가 쑥 들어갈 때 탭!');
   },
 
@@ -196,8 +205,16 @@ HG.game = {
     const f = HG.fish.roll(HG.player.d.region, this.bob.d);
     this.fish = f;
     this.biteWindow = CONFIG.bite.window * f.sp.biteWindowMul;
+    if (!HG.player.tutDone('reel')) {
+      // 첫 물고기는 고정 + 입질 탭 시간 넉넉히
+      const T = CONFIG.tutorial;
+      const sp = CONFIG.fish[T.firstFish];
+      Object.assign(f, { id: T.firstFish, v: 'normal', sp, kg: sp.weight[0], size: 0.3, quote: sp.quotes[0] });
+      this.biteWindow = CONFIG.bite.window * T.firstBiteMul;
+    }
     this.setState('bite');
     HG.haptics.bite();
+    HG.sfx.play('bite');
     HG.fx.ring(this.bob.x, this.bob.y, HG.scene.distToScale(this.bob.d) * 1.4);
   },
 
@@ -227,6 +244,8 @@ HG.game = {
     };
     this.setState('reeling');
     HG.haptics.impact('MEDIUM');
+    HG.sfx.play('hook');
+    HG.player.tutMark('bite');
     HG.fx.pop('챔질 성공!', this.bob.x, this.bob.y - 34, 'good');
     HG.fx.splash(this.bob.x, this.bob.y, 10, HG.scene.distToScale(this.bob.d));
   },
@@ -249,14 +268,25 @@ HG.game = {
       x0: from.x, y0: from.y,
       x1: S.L.W / 2, y1: S.L.H * 0.4,
     };
+    const claimBefore = HG.dex.claimable();
     const rec = HG.player.addCatch(f);
+    HG.player.tutMark('reel');
+    if (HG.dex.claimable() > claimBefore) this.toast('📖 도감 보상을 받을 수 있어요! (위쪽 📖 버튼)');
     f.isFirst = rec.isFirst;
     f.isBest = rec.isBest && !rec.isFirst;
+    f.isNewVariant = rec.isNewVariant && !rec.isFirst && f.v !== 'normal';
+    if (f.v === 'golden' || f.v === 'rare') {
+      HG.fx.sparkle(from.x, from.y, 18, f.v === 'golden' ? '#ffe680' : '#bff4ff', 1.4);
+      HG.fx.flash(f.v === 'golden' ? 0.6 : 0.35);
+    }
     f.price = HG.player.price(f);
     this.setState('landing');
     HG.fx.splash(from.x, from.y, 24, 1.3);
     HG.fx.shake(CONFIG.fx.shakeOnCatch);
     HG.haptics.notify('SUCCESS');
+    HG.sfx.play('catch');
+    if (f.v === 'golden') HG.sfx.play('golden');
+    else if (f.v === 'rare') HG.sfx.play('rare');
   },
 
   _closeCard() {
@@ -267,7 +297,10 @@ HG.game = {
     this.setState('ready');
     if (f && f.isBoss) {
       if (f.id === 'unknown' && f.isFirst) HG.ending.start(this);
-      else if (f.unlocked) this.modal = { type: 'unlock', region: f.unlocked, t: 0 };
+      else if (f.unlocked) {
+        this.modal = { type: 'unlock', region: f.unlocked, t: 0 };
+        HG.sfx.play('unlock');
+      }
       return;
     }
     this._checkCooler();
@@ -290,9 +323,11 @@ HG.game = {
       });
       HG.fx.shake(5);
       HG.haptics.notify('WARNING');
+      HG.sfx.play('escape');
     } else if (!this.warnedThisTrip && P.basketWeight() >= cap * CONFIG.cooler.warnRatio) {
       this.warnedThisTrip = true;
       this.modal = { type: 'full', t: 0 };
+      HG.sfx.play('full');
     }
   },
 
@@ -331,6 +366,8 @@ HG.game = {
         if (this.charging) {
           this.chargeT += dt;
           this.power = HG.U.pingPong(this.chargeT / (CONFIG.cast.gaugePeriod / 2));
+          this.chargeTick = (this.chargeTick || 0) - dt;
+          if (this.chargeTick <= 0) { this.chargeTick = 0.07; HG.sfx.play('charge', { p: this.power }); }
         }
         break;
 
@@ -346,6 +383,7 @@ HG.game = {
           b.x = b.tx;
           b.y = b.ty;
           HG.fx.splash(b.x, b.y, 8, HG.scene.distToScale(b.d));
+          HG.sfx.play('plop');
           this._startWaiting();
         }
         break;
@@ -361,6 +399,7 @@ HG.game = {
           b.nib = 0.3;
           HG.fx.ring(b.x, b.y, HG.scene.distToScale(b.d) * 0.6);
           HG.haptics.impact('LIGHT');
+          HG.sfx.play('nibble');
         }
         b.nib = Math.max(0, b.nib - dt);
         if (this.stateT >= this.wait.total) this._bite();
@@ -370,6 +409,7 @@ HG.game = {
       case 'bite':
         if (this.stateT >= this.biteWindow) {
           HG.fx.pop('놓쳤다…', this.bob.x, this.bob.y - 30, 'bad');
+          HG.sfx.play('escape');
           this._fail('미끼만 먹고 도망갔어요', '느낌표(!)가 뜨면 바로 탭!');
         }
         break;
@@ -391,6 +431,10 @@ HG.game = {
 
       case 'ending':
         HG.ending.update(dt);
+        break;
+
+      case 'dex':
+        HG.dex.update(dt);
         break;
 
       case 'landing':
@@ -444,6 +488,7 @@ HG.game = {
         r.jump = null;
         r.nextStruggle = U.randRange(sp.struggleEvery);
         HG.fx.splash(this.bob.x, this.bob.y, 14, HG.scene.distToScale(this.bob.d));
+        HG.sfx.play('splashS');
       }
     } else {
       // 저항 패턴
@@ -461,6 +506,7 @@ HG.game = {
         if (!r.warned && r.nextStruggle <= R.telegraph) {
           r.warned = true;
           HG.haptics.impact('LIGHT');
+          HG.sfx.play('warn');
         }
         if (r.nextStruggle <= 0) {
           r.warned = false;
@@ -472,6 +518,7 @@ HG.game = {
             r.lxV = (Math.random() < 0.5 ? -1 : 1) * U.rand(0.6, 1.1);
             HG.fx.pop('파닥파닥!', this.bob.x, this.bob.y - 26, 'info');
             HG.haptics.impact('LIGHT');
+            HG.sfx.play('struggle');
           }
         }
       }
@@ -487,6 +534,8 @@ HG.game = {
           r.tension += gain * tensionMul * dt;
           const tMul = U.lerp(R.reelMulLow, R.reelMulHigh, U.clamp(r.tension, 0, 1));
           r.meters -= rod.reelSpeed * tMul * (r.struggling ? R.struggleReelMul : 1) * dt;
+          r.tick = (r.tick || 0) - dt;
+          if (r.tick <= 0) { r.tick = 0.1 - r.tension * 0.05; HG.sfx.play('reel', { t: r.tension }); }
         } else {
           r.tension -= (r.struggling ? R.struggleReleaseDecay : R.releaseDecay) * dt;
           if (r.stun <= 0) r.meters += sp.pullSpeed * (r.struggling ? 1 : R.calmDrift) * dt;
@@ -530,10 +579,12 @@ HG.game = {
     if (r.tension >= 1) {
       HG.fx.shake(CONFIG.fx.shakeOnSnap);
       HG.haptics.notify('ERROR');
+      HG.sfx.play('snap');
       HG.fx.pop('툭!', this.bob.x, this.bob.y - 20, 'bad');
       this._fail('줄이 끊어졌어요!', '텐션이 빨간색이면 손을 떼세요', true);
     } else if (r.slack >= R.slackLimit) {
       HG.haptics.notify('WARNING');
+      HG.sfx.play('escape');
       this._fail('바늘이 빠졌어요…', '줄이 너무 느슨하면 도망가요');
     } else if (r.meters <= R.catchMeters) {
       this._land();
@@ -550,6 +601,7 @@ HG.game = {
     r.warned = false;
     HG.fx.splash(this.bob.x, this.bob.y, 16, s * 1.2);
     HG.haptics.impact('MEDIUM');
+    HG.sfx.play('jump');
     HG.fx.pop('점프!', this.bob.x, Math.max(HG.scene.L.safeTop + 200, this.bob.y - r.jump.h - 30), 'big');
   },
 
@@ -590,6 +642,12 @@ HG.game = {
     }
     if (this.state === 'ending') {
       HG.ending.draw(ctx, this);
+      return;
+    }
+    if (this.state === 'dex') {
+      HG.dex.draw(ctx, this);
+      HG.fx.drawTop(ctx);
+      if (this.toastMsg) HG.hud._toast(ctx, this, L);
       return;
     }
 

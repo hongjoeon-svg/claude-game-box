@@ -36,6 +36,7 @@ HG.boss = {
     g.setState('bossIntro');
     HG.fx.shake(8);
     HG.haptics.notify('WARNING');
+    HG.sfx.play('bossIntro');
   },
 
   _place(g) {
@@ -60,6 +61,7 @@ HG.boss = {
         b.ink.splice(i, 1);
         HG.fx.splash(x, y, 8, 0.7, '#2b1d33');
         HG.fx.pop('슥슥!', x, y - 10, 'info');
+        HG.sfx.play('wipe');
         return false; // 닦으면서 계속 감기
       }
     }
@@ -84,6 +86,7 @@ HG.boss = {
       this._damage(g, b.sp.bareDamage, p.x + HG.U.rand(-30, 30), p.y + HG.U.rand(-20, 10), '꿀밤!');
       HG.fx.shake(2);
       HG.haptics.impact('LIGHT');
+      HG.sfx.play('bonk');
     }
   },
 
@@ -95,6 +98,7 @@ HG.boss = {
     this._damage(g, dmg, s.hx, s.hy, null);
     HG.fx.shake(s.type === 'rocket' ? 9 : 4);
     HG.haptics.impact(s.type === 'rocket' ? 'HEAVY' : 'MEDIUM');
+    HG.sfx.play('hitS', { type: s.type });
   },
 
   _damage(g, dmg, x, y, label) {
@@ -147,6 +151,8 @@ HG.boss = {
         b.nextFrenzy = sp.frenzyEvery;
         b.nextStruggle = U.randRange(sp.struggleEvery) * 0.6;
         HG.fx.pop('잠수!', g.fishPos.x, g.fishPos.y - 50, 'info');
+        HG.player.tutMark('frenzy');
+        HG.sfx.play('dive');
         HG.fx.splash(g.bob.x, g.bob.y, 22, 1.3);
       }
     } else {
@@ -166,6 +172,8 @@ HG.boss = {
         b.tension += gain * tensionMul * dt;
         const tMul = U.lerp(R.reelMulLow, R.reelMulHigh, U.clamp(b.tension, 0, 1));
         b.hp -= sp.reelDps * tMul * reelMul * (b.struggling ? R.struggleReelMul : 1) * dt;
+        b.tick = (b.tick || 0) - dt;
+        if (b.tick <= 0) { b.tick = 0.1 - b.tension * 0.05; HG.sfx.play('reel', { t: b.tension }); }
       } else {
         b.tension -= (b.struggling ? R.struggleReleaseDecay : R.releaseDecay) * dt;
         b.hp = Math.min(b.maxHp, b.hp + sp.regen * (b.struggling ? 1.5 : 1) * dt);
@@ -197,10 +205,12 @@ HG.boss = {
     } else if (b.tension >= 1) {
       HG.fx.shake(CONFIG.fx.shakeOnSnap * 1.3);
       HG.haptics.notify('ERROR');
+      HG.sfx.play('snap');
       HG.fx.pop('툭!', g.bob.x, g.bob.y - 20, 'bad');
       this._lose(g, '줄이 끊어졌어요!', '보스가 버틸 땐 손을 떼세요', true);
     } else if (b.slack >= R.slackLimit * 1.5) {
       HG.haptics.notify('WARNING');
+      HG.sfx.play('escape');
       this._lose(g, '보스가 바늘을 뱉었어요!', '너무 오래 손을 떼면 놓쳐요');
     }
   },
@@ -219,6 +229,7 @@ HG.boss = {
     if (!b.warned && b.nextStruggle <= R.telegraph) {
       b.warned = true;
       HG.haptics.impact('LIGHT');
+      HG.sfx.play('warn');
     }
     if (b.nextStruggle <= 0) {
       b.warned = false;
@@ -227,6 +238,7 @@ HG.boss = {
       b.lxV = (Math.random() < 0.5 ? -1 : 1) * U.rand(0.5, 0.9);
       HG.fx.pop(sp.special === 'thrash' ? '대난동!' : '버틴다!', g.bob.x, g.bob.y - 40, 'info');
       HG.haptics.impact('MEDIUM');
+      HG.sfx.play('struggle');
       if (sp.special === 'ink' && Math.random() < 0.65) this._spray(g);
     }
   },
@@ -241,6 +253,7 @@ HG.boss = {
           b.tension += BF.grabTension * (g.pressing ? 1 : 0.5);
           HG.fx.shake(9);
           HG.haptics.notify('ERROR');
+          HG.sfx.play('grab');
           HG.fx.pop('촉수 공격!', b.grab.x, L.pierTop - 70, 'bad');
           HG.fx.splash(b.grab.x, L.pierTop - 10, 18, 1.2);
         } else if (b.grab.phase === 'hit' && b.grab.t >= 0.6) {
@@ -252,6 +265,7 @@ HG.boss = {
         if (b.nextGrab <= 0) {
           b.grab = { phase: 'warn', t: 0, x: U.rand(L.W * 0.2, L.W * 0.8) };
           HG.haptics.impact('MEDIUM');
+          HG.sfx.play('grabWarn');
         }
       }
     } else if (sp.special === 'dark') {
@@ -263,6 +277,7 @@ HG.boss = {
           b.dark = 4;
           b.nextDark = U.rand(5, 8);
           HG.fx.pop('…암흑…', L.W / 2, L.H * 0.35, 'bad');
+          HG.sfx.play('dark');
         }
       }
     }
@@ -278,6 +293,7 @@ HG.boss = {
       });
     }
     HG.fx.pop('먹물 발사!', g.bob.x, g.bob.y - 60, 'bad');
+    HG.sfx.play('ink');
     HG.fx.splash(g.bob.x, g.bob.y, 20, 1.2, '#2b1d33');
     g.toast('먹물은 탭해서 닦을 수 있어요!');
   },
@@ -295,6 +311,7 @@ HG.boss = {
     HG.fx.splash(g.bob.x, g.bob.y, 30, 1.6);
     HG.fx.shake(6);
     HG.haptics.notify('SUCCESS');
+    HG.sfx.play('frenzy');
   },
 
   _win(g) {
@@ -316,7 +333,10 @@ HG.boss = {
     HG.fx.pop('보스 격파!', HG.scene.L.W / 2, HG.scene.L.H * 0.3, 'big');
     HG.fx.splash(from.x, from.y, 40, 1.8);
     HG.fx.shake(14);
+    HG.fx.flash(0.7);
+    HG.fx.confetti();
     HG.haptics.notify('SUCCESS');
+    HG.sfx.play('bossWin');
   },
 
   _lose(g, text, sub, snapped) {

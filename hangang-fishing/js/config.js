@@ -107,6 +107,27 @@ window.CONFIG = {
   },
 
   // ── 경제 ────────────────────────────────────────────────
+  // ── 변종 & 도감 ─────────────────────────────────────────
+  // 물고기를 잡을 때마다 변종이 정해짐 (chance 합 = 1). 판매가 × priceMul
+  variants: {
+    normal: { name: '일반', chance: 0.90, priceMul: 1, prefix: '' },
+    rare:   { name: '희귀', chance: 0.08, priceMul: 2.5, prefix: '💎 ' },
+    golden: { name: '황금', chance: 0.02, priceMul: 6, prefix: '✨ ' },
+  },
+  dex: {
+    // 지역 물고기를 전부(변종 상관없이) 한 번씩 잡으면 받는 보상
+    regionReward: { hangang: 800, westsea: 2500, eastsea: 7000, deepsea: 18000 },
+    rareReward: 30000,    // 모든 물고기의 💎희귀 변종을 잡으면
+    goldenReward: 100000, // 모든 물고기의 ✨황금 변종을 잡으면
+  },
+
+  // ── 튜토리얼 ────────────────────────────────────────────
+  tutorial: {
+    firstWait: 2.2,       // 첫 입질까지 기다리는 시간 (가짜 입질 없음)
+    firstBiteMul: 2.2,    // 첫 입질 탭 제한 시간 배수
+    firstFish: 'bungeo',  // 첫 물고기 고정
+  },
+
   economy: {
     startCoins: 0,        // 처음 시작 코인
     // 트릭샷으로 맞힌 물고기 판매가 = 기본 판매가 × (1 + 맞힌 무기 trick 합) (최대 trick.maxMult)

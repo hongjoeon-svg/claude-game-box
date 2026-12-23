@@ -34,6 +34,12 @@ cd hangang-fishing && python3 -m http.server 8000
    - 특수 패턴: 거대 메기(대난동) · 성난 낙지(먹물: 탭해서 닦기) · 대왕오징어(⚠촉수 예고 → 손 떼기) · 미지의 무언가(암흑)
    - 이기면 보상 코인 + 다음 지역 해금. 마지막 보스를 이기면 엔딩
 8. 지역: 한강 → 서해 갯벌 → 동해 바다 → 심해 (항구의 **🗺 지역** 탭에서 이동). 지역마다 물고기 6~7종, 총 25종
+9. **📖 도감** (화면 위 버튼): 잡은 물고기 기록. 물고기마다 변종이 있음
+   - 일반 / 💎 희귀(판매가 ×2.5) / ✨ 황금(판매가 ×6)
+   - 지역 물고기를 다 모으면, 또 모든 희귀·황금 변종을 모으면 보상 코인 (빨간 점이 뜨면 받을 수 있음)
+10. **🔊 소리** (화면 위 버튼): 효과음 켜기/끄기. 효과음은 전부 Web Audio로 합성 (음원 파일 없음)
+11. **튜토리얼:** 처음 하면 손가락 그림이 던지기 → 입질 → 감기 → 항구 → 판매 → 강화 → 보스 순서로 알려줌
+    - 첫 물고기는 쉬움 (가짜 입질 없음, 탭 시간 넉넉). 다시 보려면 `?reset`
 
 진행 상황(코인, 업그레이드, 안 판 물고기, 기록)은 자동 저장됩니다(localStorage).
 처음부터 다시 하려면 주소 뒤에 `?reset` 을 붙여 여세요 (`index.html?reset`).
@@ -49,7 +55,10 @@ cd hangang-fishing && python3 -m http.server 8000
 | `js/platform.js` | safe-area 읽기, 햅틱 (Capacitor Haptics 연결 지점 / 웹은 navigator.vibrate) |
 | `js/fish.js` | 물고기 뽑기 + 코믹한 얼굴 그리기 |
 | `js/scene.js` | 지역별 배경(한강/서해/동해/심해), 선착장, 낚시꾼, 낚싯대, 원근 계산 |
-| `js/fx.js` | 물보라, 글자 팝업, 화면 흔들림 |
+| `js/fx.js` | 물보라, 글자 팝업, 화면 흔들림, 번쩍임, 색종이, 반짝이 |
+| `js/sfx.js` | 효과음 (Web Audio 합성) |
+| `js/dex.js` | 물고기 도감 화면, 변종 수집, 완성 보상 |
+| `js/tutorial.js` | 첫 플레이 손가락 안내 |
 | `js/weapons.js` | 무기 발사, 명중 판정, 트릭샷 배수, 발사체 그리기 |
 | `js/boss.js` | 보스전 (등장, HP, 약점 노출, 특수 패턴) + 엔딩 |
 | `js/hud.js` | 게이지, 안내 문구, 실패 배너, 획득 카드, 코인 표시 |
@@ -76,6 +85,10 @@ cd hangang-fishing && python3 -m http.server 8000
 - 약점 노출을 더 자주/길게 → `bosses.*.frenzyEvery` 낮추기, `frenzyTime` 올리기
 - 무기가 보스에게 더 아프게 → `bossFight.weaponDamageMul`, 맨손은 `bosses.*.bareDamage`
 - 보스 보상 → `bosses.*.reward`, 재격파 보상 → `bossFight.rematchRewardMul`
+- 변종 확률·가격 → `variants.*.chance` (합이 1), `variants.*.priceMul`
+- 도감 보상 → `dex.regionReward`, `dex.rareReward`, `dex.goldenReward`
+- 첫 낚시 난이도 → `tutorial.firstWait`, `tutorial.firstBiteMul`, `tutorial.firstFish`
+- 효과음 크기 → `js/sfx.js` 의 `volume`
 
 ## 개발 단계
 
@@ -83,5 +96,5 @@ cd hangang-fishing && python3 -m http.server 8000
 - [x] 2단계: 판매/코인/업그레이드 상점, 저장/불러오기
 - [x] 3단계: 무기 시스템과 트릭샷, 아이스박스 무게
 - [x] 4단계: 보스전과 지역 해금 (4개 지역)
-- [ ] 5단계: 도감, 사운드, 이펙트 다듬기, 튜토리얼
+- [x] 5단계: 도감, 사운드, 이펙트 다듬기, 튜토리얼
 - [ ] 6단계: 광고/결제 자리 연결, Capacitor iOS 프로젝트 생성 안내

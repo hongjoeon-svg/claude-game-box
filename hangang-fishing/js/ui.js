@@ -57,7 +57,12 @@ HG.ui = {
       ctx.fillText(o.label, x + w / 2, y + dy + h / 2 + 1, w - 12);
     }
 
-    this.buttons.push({ id, x, y, w, h, disabled: !!o.disabled, onTap: o.onTap });
+    this.buttons.push({ id, x, y, w, h, disabled: !!o.disabled, onTap: o.onTap, silent: !!o.silent });
+  },
+
+  // 보이지 않는 터치 영역 (카드 전체 등)
+  zone(id, x, y, w, h, onTap, silent = true) {
+    this.buttons.push({ id, x, y, w, h, disabled: false, onTap, silent });
   },
 
   // 위에 그려진 것부터 확인
@@ -74,9 +79,11 @@ HG.ui = {
     this.pressedT = 0.14;
     if (b.disabled) {
       HG.haptics.impact('LIGHT');
+      HG.sfx.play('deny');
       return;
     }
     HG.haptics.impact('LIGHT');
+    if (!b.silent) HG.sfx.play('tap');
     if (b.onTap) b.onTap();
   },
 };
