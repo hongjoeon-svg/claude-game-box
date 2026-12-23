@@ -3,7 +3,7 @@
 직장 생활 소재 원버튼 리듬 미니게임 모음. TypeScript + Phaser 3 + Vite, 오디오는 Web Audio API 직접 제어.
 세로 390×844 기준, 서버 없음.
 
-**현재: 3단계 — 스테이지 6종 + 결과 화면** (1단계: 리듬 엔진·캘리브레이션, 2단계: 채보 JSON·편집 모드)
+**현재: 4단계 — 승진 스토리·진행 저장·리믹스** (1단계: 리듬 엔진·캘리브레이션, 2단계: 채보 JSON·편집 모드, 3단계: 스테이지 6종 + 결과 화면)
 
 ## 실행
 
@@ -21,10 +21,11 @@ URL 옵션
 - `?debug` : 오디오 시계 상태, 마지막 탭 오차(ms), 박자 램프, FPS 표시. 판정 팝업에 ms도 표시
 - `?jank=30` : 매 프레임 30ms씩 메인 스레드를 일부러 막아 프레임 저하 상황 재현
 - `?autoplay` : 자동 연주 (화면·연출 확인용, 판정은 전부 Perfect)
+- `?unlockall` : 모든 업무 열기 + 컷씬 건너뛰기 (저장 기록은 그대로, 확인·자동 테스트용)
 
 키보드(PC): Space / F / J = 탭(누르고 있으면 홀드), Esc = 일시정지
 
-## 스테이지 (3단계)
+## 스테이지
 
 | # | 스테이지 | view | BPM | 신호 → 입력 | double | hold |
 |---|---|---|---|---|---|---|
@@ -34,15 +35,38 @@ URL 옵션
 | 4 | 몰래 탭 닫기 | `tabclose` | 100 | 구두 "뚜벅×3" 다음 박에 엑셀로 전환. 가벼운 발소리+흥얼 = 동료(가짜) | "아 그리고!" | 부장님이 뒤에서 지켜보는 동안 꾹 |
 | 5 | 키보드 타자 | `typing` | 96 | 부장님이 4박 동안 친 리듬을 다음 4박에 그대로 | — | ㅋㅋㅋㅋ (누르는 동안 입력) |
 | 6 | 퇴근 카드 찍기 | `punchout` | 124 | 앞 사람 "삑" 2박 뒤 내 카드 "삑". 마지막 노트 = 18:00:00 | 사원증+출입증 | 카드 인식 중 꾹 |
+| ★ | 팀장 승진 시험 (리믹스) | `remix` | 120 | 한 곡 안에서 1~6번 업무가 차례로 바뀜 (업무 전환 배너 + "휙·딩") | 각 업무 그대로 | 각 업무 그대로 |
 
 - 판정: Perfect ±45ms / Good ±100ms / 그 밖 Miss (`src/config.ts`).
 - 홀드: 누르는 순간 판정 + 끝 판정. 끝보다 100ms 넘게 일찍 떼면 Miss, 끝까지 누르고 있으면 끝 시각에 자동 Perfect(늦게 떼는 건 상관없음).
 - 평가: 정확도 = (Perfect + Good×0.7) ÷ 판정 수 → **S 93% / A 80% / B 60% / 그 아래 C** (`src/rhythm/Judge.ts`의 `GRADE_CUTS`).
 - 결과 화면: 평가 도장 + 스테이지별 부장님 한마디(평가마다 2개 중 무작위, 각 view 파일 맨 아래 `comments`) + 평균 오차가 치우치면 "싱크 보정값에 반영".
 
+## 승진 스토리·저장 (4단계)
+
+신입 → 대리 → 과장 → 팀장. 메뉴가 곧 스토리 화면이다 (명함 = 현재 직급, 챕터별 업무 목록 + 최고 평가).
+
+| 챕터 | 업무 | 다 깨면 |
+|---|---|---|
+| 신입 시절 | 결재 도장, 엘리베이터 | 컷씬 "대리 승진" |
+| 대리 시절 | 회식 건배, 몰래 탭 닫기 | 컷씬 "과장 승진" |
+| 과장 시절 | 키보드 타자, 퇴근 카드 찍기 | 컷씬 "팀장 승진 시험" 예고 |
+| 팀장 승진 시험 | 리믹스 | 컷씬 "팀장 승진" (엔딩) |
+
+- 처음 실행하면 컷씬 "입사 첫날" → 메뉴. 업무는 **바로 앞 업무를 B 이상**으로 끝내면 열린다 (C는 재도전).
+- 결과 화면이 기록을 저장한다: 업무별 최고 평가(평가가 같으면 정확도), 플레이·클리어 횟수. 첫 클리어면 "다음 업무 ▶", 승진하면 "승진 소식 ▶".
+- 본 컷씬은 챕터 제목 옆 "다시 보기"로 다시 볼 수 있다. 컷씬은 탭 = 다음 줄, "건너뛰기"/Esc = 끝으로.
+- 대사는 `src/progress/cutscenes.ts` (한 줄 = 화자 + 대사 + 연출 `promote`/`confetti`/`shake`), 챕터 구성은 `src/progress/story.ts`의 `DEPARTMENTS`.
+- 저장: `progress` 키 하나에 JSON (`src/progress/save.ts` → `platform/storage.ts` 래퍼 → 나중에 Capacitor Preferences). 깨진 데이터는 읽을 수 있는 만큼만 살린다.
+- 메뉴 → 부서·설정 → "진행 기록 초기화" (두 번 눌러야 지워짐).
+
+### 추가 부서 (유료 팩 자리)
+`DEPARTMENTS`에 부서를 추가하면 된다: 부서 = 챕터 목록 + 시작 컷씬 + 상품 id(`sku`). 지금은 "개발팀 (준비 중)" 자리만 있다.
+구매 확인은 `src/platform/purchases.ts` 인터페이스(`owns/buy/restore`)로 분리해 두었다. 기본 앱은 유료 1회 구매라 기본 부서엔 sku가 없고, 팩을 낼 때 StoreKit용 Capacitor 플러그인으로 `setPurchaseDriver(...)`만 붙이면 된다.
+
 ## 채보 (stages/*.json)
 
-`stages/` 폴더에 JSON 파일을 넣으면 **자동으로 메뉴에 나온다**(빌드에 포함). 형식(v1):
+`stages/` 폴더에 JSON 파일을 넣으면 **자동으로 빌드에 포함**되고 편집 모드 목록에 나온다(테스트 플레이 가능). 스토리 메뉴에 넣으려면 `src/progress/story.ts`의 챕터에 id를 추가한다. 형식(v1):
 
 ```json
 {
@@ -87,7 +111,13 @@ URL 옵션
 4. "곡 길이를 음원에 맞추기"로 lengthBeats 설정.
 
 예제: `music/sample-105bpm.mp3` (`scripts/make-sample-music.py`로 numpy 합성한 저작권 없는 음원, 첫 박 420ms) + `stages/sample-file.json`.
-코드 생성 비트 preset: `stampGroove`, `elevatorBossa`, `trotParty`, `sneakyPizz`, `typingFunk`, `punchoutDisco`, `metronome` (`src/audio/music.ts`, `src/audio/songs.ts`).
+코드 생성 비트 preset: `stampGroove`, `elevatorBossa`, `trotParty`, `sneakyPizz`, `typingFunk`, `punchoutDisco`, `remixMedley`, `metronome` (`src/audio/music.ts`, `src/audio/songs.ts`).
+
+### 리믹스 채보
+`"view": "remix"` + events에 구간 표시 `{ "beat": 24, "type": "view:elevator" }`. 그 박부터 다음 표시 전까지 해당 화면이 뜨고,
+그 구간 노트·이벤트만 든 채보로 원래 화면이 그대로 돈다(`src/rhythm/remix.ts`, `src/stage/views/remix.ts`).
+노트는 구간이 끝나기 전에 끝나게 두고, 구간 시작 후 첫 노트까지 그 화면의 신호 길이(대개 2~4박)를 비워 둔다.
+음악 preset `remixMedley`는 구간마다 그 스테이지 곡을 같은 BPM으로 이어 붙인다.
 
 ### 새 스테이지 화면 추가
 1. `src/stage/views/`에 `StageView`를 상속한 파일을 만든다 (`build` 화면, `cues` 신호음, `update(t)` 위치, `onHit/onMiss/onEmpty/onHoldStart/onHoldEnd` 리액션). 시계·판정·입력·일시정지·결과는 공통 씬이 처리한다.
@@ -152,18 +182,25 @@ src/
   rhythm/Judge.ts         판정: 누름/뗌(홀드), 평가 S/A/B/C (+ Judge.test.ts)
   rhythm/calibrate.ts     캘리브레이션 계산
   rhythm/tempo.ts         탭 → BPM·오프셋 회귀
+  rhythm/remix.ts         리믹스 구간 나누기 (+ remix.test.ts)
+  progress/story.ts       승진 스토리·부서·잠금·최고 기록 계산 (+ story.test.ts)
+  progress/cutscenes.ts   컷씬 대본
+  progress/save.ts        진행 저장/불러오기
   editor/EditorModel.ts   편집 로직: 스냅·녹음 구간·덮어쓰기·되돌리기 (+ 테스트)
   editor/drafts.ts        임시저장
   platform/haptics.ts     햅틱 인터페이스 (→ Capacitor Haptics로 교체)
   platform/storage.ts     저장소 래퍼 (→ Capacitor Preferences로 교체)
+  platform/purchases.ts   인앱 구매 인터페이스 (추가 부서 팩용, 지금은 비어 있음)
   platform/safeArea.ts    safe-area-inset → 게임 좌표
   platform/tapInput.ts    판정·녹음용 DOM 입력 (누름/뗌)
   scenes/RhythmStageScene 공통 리듬 씬: 시계·판정·탭/홀드 입력·일시정지 (view만 갈아 끼움)
   scenes/ResultScene      결과 화면: 평가 도장·판정 수·부장님 한마디·보정 추천
-  scenes/                 그 밖에 Title, Menu, Calibration, Editor, Debug
+  scenes/MenuScene        승진 스토리 메뉴: 명함·챕터·최고 평가·잠금·부서
+  scenes/CutsceneScene    승진 컷씬 (대사 타이핑, 명함 도장, 색종이)
+  scenes/                 그 밖에 Title, Calibration, Editor, Debug
   stage/StageView.ts      스테이지 화면 인터페이스
   stage/art.ts            부장님·동료 캐릭터(표정), 연출 글자
-  stage/views/*.ts        스테이지 화면 6종 + 등록(index.ts)
+  stage/views/*.ts        스테이지 화면 6종 + 리믹스 + 등록(index.ts)
   ui/ui.ts                텍스트·버튼·토스트, 레티나용 내부 해상도(카메라 줌)
   ui/domPanel.ts          편집기 설정/JSON 패널 (HTML)
 stages/                   채보 JSON

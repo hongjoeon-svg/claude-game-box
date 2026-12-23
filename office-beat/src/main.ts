@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, DEBUG, GAME_H, GAME_W, JANK_MS } from './config';
 import { TapInput } from './platform/tapInput';
 import { CalibrationScene } from './scenes/CalibrationScene';
+import { CutsceneScene } from './scenes/CutsceneScene';
 import { DebugScene } from './scenes/DebugScene';
 import { EditorScene } from './scenes/EditorScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -28,7 +29,7 @@ const game = new Phaser.Game({
   input: { activePointers: 4 },
   render: { antialias: true },
   disableContextMenu: true,
-  scene: [TitleScene, MenuScene, CalibrationScene, RhythmStageScene, ResultScene, EditorScene, DebugScene],
+  scene: [TitleScene, MenuScene, CalibrationScene, RhythmStageScene, ResultScene, CutsceneScene, EditorScene, DebugScene],
 });
 
 game.events.once(Phaser.Core.Events.READY, () => {

@@ -7,9 +7,13 @@ import { haptics } from '../platform/haptics';
 import type { Chart } from '../rhythm/chart';
 import { gradeFor, type JudgeStats, type StageGrade } from '../rhythm/Judge';
 import { clock, engine, saveCalibration } from '../services';
+import { savePlay, progress } from '../progress/save';
+import { isClear, isUnlocked, pendingCutscene, storyStages } from '../progress/story';
+import { getChart } from '../rhythm/charts';
 import { Boss } from '../stage/art';
 import { viewDef } from '../stage/views';
 import { button, fmtMs, setupCamera, text } from '../ui/ui';
+import type { CutsceneData } from './CutsceneScene';
 import type { StageData } from './RhythmStageScene';
 
 export interface ResultData {
@@ -116,8 +120,36 @@ export class ResultScene extends Phaser.Scene {
       }, { size: 13 });
       y += 40;
     }
-    button(this, cx - 78, y + 80, 140, 60, '다시', () => this.retry(), { fill: COLORS.accent });
-    button(this, cx + 78, y + 80, 140, 60, returnTo === 'Editor' ? '편집으로' : '메뉴', () => this.scene.start(returnTo));
+    // 진행 저장 (편집기 테스트 플레이는 제외)
+    const btns: [string, () => void, number?][] = [['다시', () => this.retry(), COLORS.accent]];
+    if (returnTo === 'Editor') btns.push(['편집으로', () => this.scene.start('Editor')]);
+    else {
+      const story = storyStages();
+      const prevBest = progress().best[chart.id];
+      const r = savePlay(chart.id, grade, s.accuracy);
+      let note = '';
+      if (r.firstClear) {
+        const next = story[story.indexOf(chart.id) + 1];
+        note = next ? `업무 완료! 다음 업무 「${getChart(next).title}」 열림` : '업무 완료!';
+      } else if (r.newBest && prevBest) note = '최고 기록 갱신!';
+      else if (!isClear(grade) && !isClear(prevBest?.grade) && story.includes(chart.id)) note = 'B 이상이면 다음 업무가 열려요';
+      if (note) {
+        const t = text(this, cx, 412, note, 15, { color: isClear(grade) ? COLORS.gold : COLORS.sub });
+        this.tweens.add({ targets: t, scale: { from: 0.6, to: 1 }, alpha: { from: 0, to: 1 }, delay: 800, duration: 260, ease: 'Back.Out' });
+      }
+      btns.push(['메뉴', () => this.scene.start('Menu')]);
+      const cut = pendingCutscene(progress());
+      const next = story[story.indexOf(chart.id) + 1];
+      if (cut) btns.push(['승진 소식 ▶', () => this.scene.start('Cutscene', { id: cut, next: 'Menu' } satisfies CutsceneData), 0xb8743a]);
+      else if (story.includes(chart.id) && next && isClear(grade) && isUnlocked(progress(), next)) {
+        btns.push(['다음 업무 ▶', () => this.scene.start('Stage', { chart: getChart(next) } satisfies StageData), 0x3a8a6a]);
+      }
+    }
+    const bw = btns.length === 3 ? 108 : 140;
+    btns.forEach(([label, fn, fill], i) => {
+      const bx = cx + (i - (btns.length - 1) / 2) * (bw + 12);
+      button(this, bx, y + 80, bw, 60, label, fn, { fill, size: btns.length === 3 ? 16 : 18 });
+    });
 
     const ob = (window as unknown as { __ob?: Record<string, unknown> }).__ob;
     if (ob) ob.result = { grade, ...s };

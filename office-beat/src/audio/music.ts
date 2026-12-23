@@ -5,6 +5,7 @@
 import { beatToSec, secPerBeat, type Chart } from '../rhythm/chart';
 import type { AudioEngine } from './AudioEngine';
 import type { ScheduledEvent } from './Scheduler';
+import { remixSegments } from '../rhythm/remix';
 import { elevatorBossa, punchoutDisco, sneakyPizz, trotParty, typingFunk } from './songs';
 import { bass, click, crash, hat, kick, pluck, snare } from './synth';
 
@@ -77,7 +78,24 @@ const metronome: Preset = (chart, ctx) => {
   return ev;
 };
 
-export const PRESETS: Record<string, Preset> = { stampGroove, elevatorBossa, trotParty, sneakyPizz, typingFunk, punchoutDisco, metronome };
+/** 리믹스 메들리: 채보의 "view:" 구간마다 그 스테이지 곡을 같은 BPM으로 이어 붙인다. 마무리는 마지막 구간 곡의 엔딩 */
+const MEDLEY_PART: Record<string, Preset> = { stamp: stampGroove, elevator: elevatorBossa, toast: trotParty, tabclose: sneakyPizz, typing: typingFunk, punchout: punchoutDisco };
+const remixMedley: Preset = (chart, ctx) => {
+  const segs = remixSegments(chart);
+  const ev: ScheduledEvent[] = [];
+  segs.forEach((seg, i) => {
+    const last = i === segs.length - 1;
+    const part = MEDLEY_PART[seg.view] ?? metronome;
+    // 중간 구간은 엔딩(lengthBeats-8)이 구간 끝에 오게 해서 잘라낸다
+    const sub = { ...chart, lengthBeats: last ? chart.lengthBeats : seg.end + 8 };
+    const from = beatToSec(chart, seg.start) - 1e-6;
+    const to = last ? Infinity : beatToSec(chart, seg.end) - 1e-6;
+    for (const e of part(sub, ctx)) if (e.t >= from && e.t < to) ev.push(e);
+  });
+  return ev.sort((a, b) => a.t - b.t);
+};
+
+export const PRESETS: Record<string, Preset> = { stampGroove, elevatorBossa, trotParty, sneakyPizz, typingFunk, punchoutDisco, remixMedley, metronome };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 export function buildGeneratedEvents(chart: Chart, ctx: BaseAudioContext): ScheduledEvent[] {

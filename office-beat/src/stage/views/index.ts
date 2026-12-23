@@ -4,6 +4,7 @@
 import type { ViewDef } from '../StageView';
 import { elevatorDef } from './elevator';
 import { punchoutDef } from './punchout';
+import { remixDef } from './remix';
 import { stampDef } from './stamp';
 import { tabcloseDef } from './tabclose';
 import { toastDef } from './toast';
@@ -16,6 +17,7 @@ export const VIEWS: Record<string, ViewDef> = {
   tabclose: tabcloseDef,
   typing: typingDef,
   punchout: punchoutDef,
+  remix: remixDef,
 };
 
 export const VIEW_NAMES = Object.keys(VIEWS);
@@ -27,6 +29,7 @@ export const VIEW_LABELS: Record<string, string> = {
   tabclose: '몰래 탭 닫기',
   typing: '키보드 타자',
   punchout: '퇴근 카드',
+  remix: '리믹스 (view: 구간)',
 };
 
 /** 모르는 view면 결재 도장 화면으로 */

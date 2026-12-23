@@ -14,12 +14,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowEpoch = () => performance.timeOrigin + performance.now();
 
 // 화면 좌표 (390×844, safe area 0 기준)
-// src/scenes/MenuScene.ts 의 MENU_LAYOUT 과 같아야 한다
-const MENU_FIRST = 196;
-const MENU_STEP = 62;
-const STAGE_NAMES = ['결재 도장', '엘리베이터', '회식 건배', '몰래 탭 닫기', '키보드 타자', '퇴근 카드', '음원 파일 예제'];
-const menuY = (n) => MENU_FIRST + MENU_STEP * n;
-const MENU_EDITOR = { x: 116, y: menuY(STAGE_NAMES.length) + 14 };
+// 메뉴 버튼 위치는 게임이 window.__ob.menu 로 알려 준다. ?unlockall = 전부 열고 컷씬 건너뜀.
+// menu: false 면 메뉴에 없는 채보라 __ob.play(id) 로 시작
+const STAGES = [
+  ['stamp', '결재 도장'], ['elevator', '엘리베이터'], ['toast', '회식 건배'], ['tabclose', '몰래 탭 닫기'],
+  ['typing', '키보드 타자'], ['punchout', '퇴근 카드'], ['remix', '팀장 승진 시험'], ['sample-file', '음원 파일 예제', false],
+];
+const STAGE_NAMES = STAGES.map((s) => s[1]);
 const PICKER_NEW = { x: 114, y: 144 }; // 편집기 목록의 "+ 새 채보"
 const ROW_A = 688; // 편집기 버튼 줄
 const BTN = { play: 145, rec: 245 };
@@ -84,17 +85,23 @@ async function main() {
   // ── 2·3. 스테이지 ──
   const only = process.env.STAGES ? process.env.STAGES.split(',').map(Number) : null;
   const runs = STAGE_NAMES.map((name, n) => ({ name, n, jank: 0 }));
-  runs.push({ name: '결재 도장', n: 0, jank: 40 }, { name: '키보드 타자', n: 4, jank: 40 });
+  runs.push({ name: '결재 도장', n: 0, jank: 40 }, { name: '키보드 타자', n: 4, jank: 40 }, { name: '팀장 승진 시험', n: 6, jank: 40 });
   const onlyJank = process.env.JANK ? Number(process.env.JANK) : null;
   results.stages = [];
   for (const r of runs) {
     if (only && !only.includes(r.n)) continue;
     if (onlyJank !== null && r.jank !== onlyJank) continue;
-    await page.goto(URL + '?test' + (r.jank ? `&jank=${r.jank}` : ''));
+    await page.goto(URL + '?test&unlockall' + (r.jank ? `&jank=${r.jank}` : ''));
     await sleep(800);
     await tap(195, 500); // 타이틀 → 메뉴
-    await sleep(800);
-    await tap(195, menuY(r.n));
+    await page.waitForFunction(() => window.__ob && window.__ob.menu, null, { timeout: 10000 });
+    await sleep(100); // __ob.menu 는 메뉴 입력 막기(0.35초)가 풀린 뒤에 생긴다
+    const [id, , inMenu] = STAGES[r.n];
+    if (inMenu === false) await page.evaluate((id) => window.__ob.play(id), id);
+    else {
+      const spot = await page.evaluate((id) => window.__ob.menu.stages[id], id);
+      await tap(spot.x, spot.y);
+    }
     await page.waitForFunction(() => window.__ob && window.__ob.points && window.__ob.stage.state === 'playing', null, { timeout: 15000 });
     await sleep(200);
     const { points, end } = await page.evaluate(() => {
@@ -149,13 +156,15 @@ async function main() {
   }
 
   // ── 4. 편집기 녹음 ──
-  await page.goto(URL + '?test');
+  await page.goto(URL + '?test&unlockall');
   await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('draft')).forEach((k) => localStorage.removeItem(k)));
   await page.reload();
   await sleep(800);
   await tap(195, 500);
-  await sleep(800);
-  await tap(MENU_EDITOR.x, MENU_EDITOR.y);
+  await page.waitForFunction(() => window.__ob && window.__ob.menu, null, { timeout: 10000 });
+  await sleep(100);
+  const edBtn = await page.evaluate(() => window.__ob.menu.editor);
+  await tap(edBtn.x, edBtn.y);
   await sleep(800);
   await tap(PICKER_NEW.x, PICKER_NEW.y); // 새 채보 (120 BPM, 그리드 1/4)
   await page.waitForFunction(() => window.__ob?.editor?.model);

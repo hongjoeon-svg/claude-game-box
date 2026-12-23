@@ -46,6 +46,7 @@ export class RhythmStageScene extends Phaser.Scene {
 
   private popup!: Phaser.GameObjects.Text;
   private comboText!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
   private progress!: Phaser.GameObjects.Rectangle;
   private combo = 0;
 
@@ -156,6 +157,7 @@ export class RhythmStageScene extends Phaser.Scene {
     this.popup = text(this, GAME_W / 2, py, '', 34).setDepth(95).setAlpha(0).setStroke('#1b1f2a', 6);
     this.comboText = text(this, GAME_W / 2, py + 44, '', 16, { color: '#ffffff' }).setDepth(95).setStroke('#1b1f2a', 4);
     const hint = text(this, GAME_W / 2, GAME_H - this.insets.bottom - 26, this.view.hint, 14, { color: '#ffffff', bold: false });
+    this.hintText = hint;
     hint.setDepth(90).setAlpha(0.85).setStroke('#1b1f2a', 4);
   }
 
@@ -217,6 +219,7 @@ export class RhythmStageScene extends Phaser.Scene {
 
   private showPopup(label: string, color: string, delta: number | null): void {
     const y = this.view.popupY;
+    this.comboText.setY(y + 44);
     this.popup.setText(DEBUG && delta !== null ? `${label}\n${fmtMs(delta)}` : label).setColor(color);
     this.popup.setAlpha(1).setScale(1.25).setY(y);
     this.tweens.killTweensOf(this.popup);
@@ -258,6 +261,8 @@ export class RhythmStageScene extends Phaser.Scene {
     }
 
     this.view.update(t);
+    // 리믹스처럼 도중에 안내 문구가 바뀌는 화면
+    if (this.hintText.text !== this.view.hint) this.hintText.setText(this.view.hint);
     this.progress.width = Math.max(1, Phaser.Math.Clamp(t / this.endTime, 0, 1) * (GAME_W - 110));
     this.comboText.setText(this.combo >= 5 ? `${this.combo} 콤보` : '');
 

@@ -66,20 +66,25 @@ export function button(
   g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
   const t = text(scene, 0, 0, label, o.size ?? 18, { color: o.textColor });
   const c = scene.add.container(x, y, [g, t]);
+  return pressable(c, w, h, onClick);
+}
+
+/** 컨테이너를 버튼처럼: 누른 것도 이 버튼이어야 동작 (이전 화면에서 누른 손가락을 떼는 순간 새 화면 버튼이 눌리는 문제 방지) */
+export function pressable(c: Phaser.GameObjects.Container, w: number, h: number, onClick: () => void): Phaser.GameObjects.Container {
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });
-  // 누른 것도 이 버튼이어야 동작 (이전 화면에서 누른 손가락을 떼는 순간 새 화면 버튼이 눌리는 문제 방지)
   let armed = false;
+  const base = c.scale;
   c.on('pointerdown', () => {
     armed = true;
-    c.setScale(0.96);
+    c.setScale(base * 0.96);
   });
   c.on('pointerout', () => {
     armed = false;
-    c.setScale(1);
+    c.setScale(base);
   });
   c.on('pointerup', () => {
-    c.setScale(1);
+    c.setScale(base);
     if (!armed) return;
     armed = false;
     onClick();
