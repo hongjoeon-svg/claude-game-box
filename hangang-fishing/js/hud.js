@@ -66,7 +66,7 @@ HG.hud = {
     const k = U.clamp(m.t / 0.3, 0, 1);
     ctx.fillStyle = `rgba(8,20,32,${0.55 * k})`;
     ctx.fillRect(0, 0, L.W, L.H);
-    const cw = L.W - 48, ch = m.type === 'overflow' ? 330 : 236;
+    const cw = L.W - 48, ch = m.type === 'overflow' ? 396 : 236;
     const cx = L.W / 2, cy = L.H * 0.45;
     const s = U.easeOutBack(k);
     ctx.save();
@@ -128,6 +128,12 @@ HG.hud = {
 
     if (k < 1) return; // 다 펼쳐진 뒤에 버튼
     const by = cy + ch / 2 - 70;
+    if (m.type === 'overflow' && CONFIG.ads.enabled && P.d.lastEscaped.length) {
+      HG.ui.button(ctx, 'modal-revive', cx - cw / 2 + 12, by - 66, cw - 24, 54, {
+        label: '📺 광고 보고 되살려서 팔기', size: 17, color: '#8b5cf6',
+        onTap: () => g.reviveEscaped(),
+      });
+    }
     const bw2 = (cw - 36) / 2;
     HG.ui.button(ctx, 'modal-harbor', cx - cw / 2 + 12, by, bw2, 54, {
       label: '⚓ 팔러 가기', size: 17, color: '#ff7a2f',
@@ -233,6 +239,18 @@ HG.hud = {
         label: '📖', size: 17, color: 'rgba(20,40,60,0.55)', radius: 17,
         onTap: () => HG.dex.open(g),
       });
+      if (harbor) {
+        HG.ui.button(ctx, 'open-store', sx - 96, by, 40, 34, {
+          label: '🛍', size: 17, color: 'rgba(20,40,60,0.55)', radius: 17,
+          onTap: () => HG.iap.openStore(),
+        });
+        if (!HG.iap.owned('starterPack')) {
+          ctx.fillStyle = '#ff3b30';
+          ctx.beginPath();
+          ctx.arc(sx - 96 + 36, by + 4, 5, 0, U.TAU);
+          ctx.fill();
+        }
+      }
       if (HG.dex.claimable()) {
         ctx.fillStyle = '#ff3b30';
         ctx.beginPath();
@@ -269,6 +287,19 @@ HG.hud = {
   _harborButton(ctx, g, L) {
     const n = HG.player.d.basket.length;
     const x = L.W * 0.75 - 70, y = L.pierTop;
+    // 놓친 물고기 다시 잡기 (광고)
+    if (g.lost && CONFIG.ads.enabled) {
+      const U = HG.U;
+      const left = 1 - g.lost.t / CONFIG.ads.reviveWindow;
+      const bw = 210, bx = L.W / 2 - bw / 2, byy = L.H * 0.56;
+      HG.ui.button(ctx, 'revive-lost', bx, byy, bw, 52, {
+        label: `📺 놓친 ${g.lost.fish.sp.name} 다시 잡기`, sub: '광고 보고 바로 획득', size: 15, color: '#8b5cf6',
+        onTap: () => g.reviveLost(),
+      });
+      U.roundRect(ctx, bx + 12, byy + 56, (bw - 24) * left, 5, 2.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fill();
+    }
     HG.ui.button(ctx, 'go-harbor', x, y, 140, 40, {
       label: '⚓ 항구로', size: 16, color: n ? '#ff7a2f' : '#3d6fb8',
       onTap: () => g.goHarbor(),

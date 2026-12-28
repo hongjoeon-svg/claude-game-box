@@ -56,13 +56,21 @@ HG.harbor = {
   },
 
   // ── 행동 ──
-  sell() {
+  // 광고 보고 2배로 팔기
+  sellDouble() {
+    if (!HG.player.d.basket.length) return;
+    HG.ads.showRewardedAd('doubleSell').then((ok) => {
+      if (ok) this.sell(CONFIG.ads.sellMul);
+    });
+  },
+
+  sell(mul = 1) {
     const d = HG.player.d;
     if (!d.basket.length) { this.say('empty'); return; }
     const rare = d.basket.find((f) => ['희귀', '전설'].includes(CONFIG.fish[f.id].grade));
     const hasBig = d.basket.some((f) => f.kg >= CONFIG.fish[f.id].weight[1] * 0.85);
     const n = d.basket.length;
-    const total = HG.player.sellAll();
+    const total = HG.player.sellAll(mul);
     if (rare) this.say('rare', { name: CONFIG.fish[rare.id].name });
     else this.say(hasBig ? 'big' : 'sell');
     const lay = this.layout();
@@ -73,7 +81,7 @@ HG.harbor = {
         t: 0, delay: i * 0.05,
       });
     }
-    HG.fx.pop(`+${total.toLocaleString()} 코인`, L.W / 2, lay.pBottom - 90, 'big');
+    HG.fx.pop(`+${total.toLocaleString()} 코인${mul > 1 ? ` (×${mul})` : ''}`, L.W / 2, lay.pBottom - 90, 'big');
     HG.haptics.notify('SUCCESS');
     HG.sfx.play('sell');
     HG.player.tutMark('sell');
@@ -372,11 +380,27 @@ HG.harbor = {
     });
 
     const total = P.basketTotal();
-    HG.ui.button(ctx, 'sell-all', px, sellY, pw, 58, {
-      label: total ? `전부 팔기  🪙 +${total.toLocaleString()}` : '팔 물고기 없음',
-      size: 19, color: '#ff7a2f', disabled: !total,
-      onTap: () => this.sell(),
-    });
+    if (!total || !CONFIG.ads.enabled) {
+      HG.ui.button(ctx, 'sell-all', px, sellY, pw, 58, {
+        label: total ? `전부 팔기  🪙 +${total.toLocaleString()}` : '팔 물고기 없음',
+        size: 19, color: '#ff7a2f', disabled: !total,
+        onTap: () => this.sell(),
+      });
+    } else {
+      // 그냥 팔기 | 광고 보고 2배
+      const bw = (pw - 8) / 2;
+      const mul = CONFIG.ads.sellMul;
+      HG.ui.button(ctx, 'sell-all', px, sellY, bw, 58, {
+        label: '전부 팔기', sub: `🪙 +${total.toLocaleString()}`, size: 18, color: '#ff7a2f',
+        onTap: () => this.sell(),
+      });
+      const free = HG.ads.noAds() && CONFIG.ads.removeAdsSkipsRewarded;
+      HG.ui.button(ctx, 'sell-ad', px + bw + 8, sellY, bw, 58, {
+        label: free ? `${mul}배로 팔기` : `📺 ${mul}배로 팔기`, sub: `🪙 +${Math.round(total * mul).toLocaleString()}`,
+        size: 18, color: '#8b5cf6',
+        onTap: () => this.sellDouble(),
+      });
+    }
   },
 
   buyWeapon(id) {

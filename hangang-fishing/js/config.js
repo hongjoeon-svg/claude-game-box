@@ -128,6 +128,34 @@ window.CONFIG = {
     firstFish: 'bungeo',  // 첫 물고기 고정
   },
 
+  // ── 광고 (6단계: 지금은 가짜 광고, 실제 SDK는 js/ads.js 의 연결 지점에) ──
+  ads: {
+    enabled: true,
+    rewardedSeconds: 5,      // 가짜 보상형 광고 길이(초)
+    sellMul: 2,              // 광고 보고 팔면 판매가 배수
+    reviveWindow: 7,         // 놓친 물고기 '다시 잡기' 버튼이 떠 있는 시간(초)
+    reviveMinKgRatio: 0,     // 이 비율(최대 무게 대비) 이상인 물고기만 되살리기 제안 (0 = 전부)
+    interstitialEvery: 3,    // 항구에서 낚시하러 나갈 때 N번에 한 번 전면 광고
+    interstitialMinPlay: 180,// 처음 이 시간(초) 동안은 전면 광고 없음
+    interstitialSeconds: 5,  // 가짜 전면 광고 길이
+    interstitialSkipAfter: 3,// 이 시간 뒤부터 닫기 가능
+    removeAdsSkipsRewarded: true, // 광고 제거 구매자는 보상형 광고 없이 바로 보상
+  },
+
+  // ── 인앱 결제 (6단계: 지금은 테스트 결제, 실제 SDK는 js/iap.js 의 연결 지점에) ──
+  // productId 는 App Store Connect 에 만든 상품 ID 와 같아야 함. price 는 표시용 (실제 가격은 스토어가 알려줌)
+  iap: {
+    removeAds: {
+      productId: 'com.hangangfishing.removeads', name: '광고 제거', icon: '🚫',
+      price: '₩3,300', desc: '전면 광고가 사라지고\n보상형 광고는 바로 보상!',
+    },
+    starterPack: {
+      productId: 'com.hangangfishing.starterpack', name: '스타터팩', icon: '🎁',
+      price: '₩5,500', desc: '코인 15,000 + 새총\n+ 아이스박스 2단계',
+      coins: 15000, weapon: 'slingshot', upgrades: { coolerCap: 2 },
+    },
+  },
+
   economy: {
     startCoins: 0,        // 처음 시작 코인
     // 트릭샷으로 맞힌 물고기 판매가 = 기본 판매가 × (1 + 맞힌 무기 trick 합) (최대 trick.maxMult)

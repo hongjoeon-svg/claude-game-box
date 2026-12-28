@@ -20,6 +20,7 @@ HG.save = {
       tut: {},              // 튜토리얼 단계별 완료 { cast: true, … }
       sound: true,          // 효과음 켜짐
       basket: [],          // 아직 안 판 물고기 [{ id, kg, mult }]
+      iap: {},             // 산 상품 { removeAds: true, starterPack: true }
       lastEscaped: [],     // 아이스박스가 넘쳐 놓친 물고기 (6단계: 광고 보고 되살리기)
       stats: {
         caught: 0,         // 누적 마릿수
@@ -57,6 +58,7 @@ HG.save = {
       if (!d.stats.variants[id] && CONFIG.fish[id]) d.stats.variants[id] = { normal: d.stats.count[id] };
     }
     if (!Array.isArray(d.dexClaimed)) d.dexClaimed = [];
+    if (!d.iap || typeof d.iap !== 'object') d.iap = {};
     if (!d.tut || typeof d.tut !== 'object') d.tut = {};
     // 이미 진행한 저장이면 기본 튜토리얼은 건너뜀
     if (d.stats.caught > 0) Object.assign(d.tut, { cast: true, bite: true, reel: true });
@@ -149,6 +151,15 @@ HG.player = {
       HG.save.persist();
     }
     return escaped;
+  },
+
+  // 넘쳐서 놓친 물고기를 아이스박스로 되돌림 (광고 보상)
+  reviveEscaped() {
+    const n = this.d.lastEscaped.length;
+    this.d.basket.push(...this.d.lastEscaped);
+    this.d.lastEscaped = [];
+    HG.save.persist();
+    return n;
   },
 
   // ── 무기 ──
@@ -247,8 +258,8 @@ HG.player = {
     return { isBest, isFirst, isNewVariant };
   },
 
-  sellAll() {
-    const total = this.basketTotal();
+  sellAll(mul = 1) {
+    const total = Math.round(this.basketTotal() * mul);
     this.d.coins += total;
     this.d.stats.earned += total;
     this.d.basket = [];

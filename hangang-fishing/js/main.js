@@ -76,6 +76,8 @@
     HG.game.draw(ctx);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
     HG.tut.draw(ctx, HG.game);
+    HG.iap.draw(ctx);
+    HG.ads.draw(ctx);
     HG.fx.drawOverlay(ctx, LOGICAL_W, canvas.height / (dpr * scale));
     requestAnimationFrame(frame);
   }

@@ -72,6 +72,35 @@ HG.game = {
 
   leaveHarbor() {
     this.setState('ready');
+    HG.ads.maybeInterstitial('leaveHarbor');
+  },
+
+  // 광고 보고 넘친 물고기 되살리기 → 바로 팔러 감
+  reviveEscaped() {
+    HG.ads.showRewardedAd('reviveEscaped').then((ok) => {
+      if (!ok) return;
+      const n = HG.player.reviveEscaped();
+      this.closeModal();
+      this.goHarbor();
+      this.toast(`🐟 ${n}마리를 되살렸어요! 바로 팔아요`);
+      HG.sfx.play('catch');
+    });
+  },
+
+  // 광고 보고 놓친 물고기 다시 잡기 (줄 끊김·바늘 빠짐)
+  reviveLost() {
+    const lost = this.lost;
+    if (!lost || this.state !== 'ready') return;
+    HG.ads.showRewardedAd('reviveLost').then((ok) => {
+      if (!ok || this.state !== 'ready' || this.lost !== lost) return;
+      this.lost = null;
+      const L = HG.scene.L;
+      this.fish = lost.fish;
+      this.fishPos = null;
+      this.reel = null;
+      this.bob = { x: L.W / 2, y: L.H * 0.5, d: 0.3, lx: 0 };
+      this._land();
+    });
   },
 
   // 슬로모션 (실제 시간 기준)
@@ -98,7 +127,7 @@ HG.game = {
       HG.ui.press(btn);
       return;
     }
-    if (this.modal) return;
+    if (this.modal || HG.ads.active || HG.iap.open) return;
     if (this.state === 'ending') {
       HG.ending.onPress(this);
       return;
@@ -165,6 +194,7 @@ HG.game = {
     };
     this._placeBob();
     this.setState('casting');
+    this.lost = null;
     HG.player.tutMark('cast');
     HG.haptics.impact('LIGHT');
     HG.sfx.play('cast');
@@ -252,6 +282,9 @@ HG.game = {
 
   _fail(text, sub, snapped = false) {
     this.msg = { text, sub };
+    // 감다가 놓친 물고기는 광고로 되살릴 수 있게 기억
+    const f = this.fish;
+    if (f && this.reel && f.kg >= f.sp.weight[1] * CONFIG.ads.reviveMinKgRatio) this.lost = { fish: f, t: 0 };
     this.snapped = snapped;
     if (this.bob) this.retr = { x: this.bob.x, y: this.bob.y };
     this.fish = null;
@@ -344,7 +377,18 @@ HG.game = {
     } else {
       this.timeScale = 1;
     }
+    HG.ads.update(real);
+    HG.iap.update(real);
+    // 광고·결제 창이 떠 있으면 게임은 멈춤
+    if (HG.ads.active || (HG.iap.open && this.state !== 'harbor')) {
+      HG.ui.update(real);
+      return;
+    }
     if (this.modal) this.modal.t += real;
+    if (this.lost && this.state === 'ready') {
+      this.lost.t += real;
+      if (this.lost.t > CONFIG.ads.reviveWindow) this.lost = null;
+    }
     if (this.toastMsg) {
       this.toastMsg.t += real;
       if (this.toastMsg.t > 3.5) this.toastMsg = null;

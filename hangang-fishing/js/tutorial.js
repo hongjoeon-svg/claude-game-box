@@ -4,7 +4,7 @@ HG.tut = {
   // 지금 보여줄 안내 { kind: 'tap'|'hold', x, y, text, tx, ty(말풍선 위치), arrow }
   current(g) {
     const P = HG.player, L = HG.scene.L;
-    if (!P.d || g.modal) return null;
+    if (!P.d || g.modal || HG.ads.active || HG.iap.open) return null;
     const done = (k) => P.tutDone(k);
     const btn = (id) => HG.ui.buttons.find((b) => b.id === id);
     const st = g.state;

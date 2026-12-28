@@ -40,6 +40,12 @@ cd hangang-fishing && python3 -m http.server 8000
 10. **🔊 소리** (화면 위 버튼): 효과음 켜기/끄기. 효과음은 전부 Web Audio로 합성 (음원 파일 없음)
 11. **튜토리얼:** 처음 하면 손가락 그림이 던지기 → 입질 → 감기 → 항구 → 판매 → 강화 → 보스 순서로 알려줌
     - 첫 물고기는 쉬움 (가짜 입질 없음, 탭 시간 넉넉). 다시 보려면 `?reset`
+12. **광고 (지금은 가짜 '테스트 광고')**
+    - 항구 판매 탭 **📺 2배로 팔기**: 광고를 끝까지 보면 판매가 2배 (중간에 ✕ 하면 보상 없음)
+    - 아이스박스가 넘치면 **📺 광고 보고 되살려서 팔기**
+    - 줄이 끊기거나 바늘이 빠지면 몇 초 동안 **📺 놓친 ○○ 다시 잡기** 버튼
+    - 항구에서 나갈 때 가끔 전면 광고 (처음 3분, 튜토리얼 중엔 안 나옴)
+13. **🛍 상점** (항구 위쪽 버튼, 지금은 '테스트 결제'): 광고 제거, 스타터팩, 구매 복원
 
 진행 상황(코인, 업그레이드, 안 판 물고기, 기록)은 자동 저장됩니다(localStorage).
 처음부터 다시 하려면 주소 뒤에 `?reset` 을 붙여 여세요 (`index.html?reset`).
@@ -59,6 +65,11 @@ cd hangang-fishing && python3 -m http.server 8000
 | `js/sfx.js` | 효과음 (Web Audio 합성) |
 | `js/dex.js` | 물고기 도감 화면, 변종 수집, 완성 보상 |
 | `js/tutorial.js` | 첫 플레이 손가락 안내 |
+| `js/ads.js` | 광고 (가짜 광고 화면 + 실제 SDK 연결 지점) |
+| `js/iap.js` | 인앱 결제 (테스트 결제 + 상점 창 + 실제 SDK 연결 지점) |
+| `IOS.md` | **iPhone 앱 만들기 안내 (Capacitor)** |
+| `package.json`, `capacitor.config.json`, `scripts/` | iOS 빌드용 (웹으로 할 땐 필요 없음) |
+| `assets/icon.svg` | 직접 그린 앱 아이콘 원본 |
 | `js/weapons.js` | 무기 발사, 명중 판정, 트릭샷 배수, 발사체 그리기 |
 | `js/boss.js` | 보스전 (등장, HP, 약점 노출, 특수 패턴) + 엔딩 |
 | `js/hud.js` | 게이지, 안내 문구, 실패 배너, 획득 카드, 코인 표시 |
@@ -89,6 +100,9 @@ cd hangang-fishing && python3 -m http.server 8000
 - 도감 보상 → `dex.regionReward`, `dex.rareReward`, `dex.goldenReward`
 - 첫 낚시 난이도 → `tutorial.firstWait`, `tutorial.firstBiteMul`, `tutorial.firstFish`
 - 효과음 크기 → `js/sfx.js` 의 `volume`
+- 광고 보상·빈도 → `ads.sellMul`, `ads.reviveWindow`, `ads.interstitialEvery`, `ads.interstitialMinPlay`
+- 광고 전부 끄기 → `ads.enabled: false`
+- 상품 구성·표시 가격 → `iap.starterPack.coins/weapon/upgrades`, `iap.*.price`
 
 ## 개발 단계
 
@@ -97,4 +111,4 @@ cd hangang-fishing && python3 -m http.server 8000
 - [x] 3단계: 무기 시스템과 트릭샷, 아이스박스 무게
 - [x] 4단계: 보스전과 지역 해금 (4개 지역)
 - [x] 5단계: 도감, 사운드, 이펙트 다듬기, 튜토리얼
-- [ ] 6단계: 광고/결제 자리 연결, Capacitor iOS 프로젝트 생성 안내
+- [x] 6단계: 광고/결제 자리 연결, Capacitor iOS 프로젝트 생성 안내 → [IOS.md](IOS.md)
