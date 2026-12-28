@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { COLORS, GAME_H, GAME_W } from '../config';
 import { loadProgress } from '../progress/save';
+import { loadSettings } from '../settingsStore';
 import { engine, loadCalibration } from '../services';
 import { setupCamera, text } from '../ui/ui';
 
@@ -29,7 +30,7 @@ export class TitleScene extends Phaser.Scene {
     const prompt = text(this, cx, 640, '탭해서 출근 ▶', 24, { color: COLORS.gold });
     this.tweens.add({ targets: prompt, alpha: 0.25, duration: 700, yoyo: true, repeat: -1 });
     text(this, cx, 700, '소리를 켜고 플레이해 주세요', 14, { color: COLORS.sub, bold: false });
-    text(this, cx, GAME_H - 40, 'v0.4 · 영업2팀 편', 12, { color: '#5d6884', bold: false });
+    text(this, cx, GAME_H - 40, 'v0.5 · 영업2팀 편', 12, { color: '#5d6884', bold: false });
 
     this.input.once('pointerdown', () => this.go());
   }
@@ -39,7 +40,7 @@ export class TitleScene extends Phaser.Scene {
     this.leaving = true;
     // 오디오 잠금 해제는 main.ts의 DOM 리스너가 제스처 안에서 이미 호출했다. 여기선 완료만 기다린다.
     void engine.unlock().then(async () => {
-      const [cal] = await Promise.all([loadCalibration(), loadProgress()]);
+      const [cal] = await Promise.all([loadCalibration(), loadProgress(), loadSettings()]);
       this.scene.start(cal ? 'Menu' : 'Calibration', { first: !cal });
     });
   }

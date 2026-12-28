@@ -64,6 +64,8 @@ export interface StageRecord {
   accuracy: number;
   plays: number;
   clears: number;
+  /** 최고 기록을 낸 난이도 (settings.ts Difficulty) */
+  diff?: string;
 }
 
 export interface Progress {
@@ -126,7 +128,7 @@ export function pendingCutscene(p: Progress, d: Department = MAIN): string | nul
 }
 
 /** 플레이 결과 반영. 바뀐 Progress와 최고 기록 갱신 여부를 돌려준다 (원본은 그대로) */
-export function recordPlay(p: Progress, id: string, grade: StageGrade, accuracy: number): { progress: Progress; newBest: boolean; firstClear: boolean } {
+export function recordPlay(p: Progress, id: string, grade: StageGrade, accuracy: number, diff = 'normal'): { progress: Progress; newBest: boolean; firstClear: boolean } {
   const prev = p.best[id];
   const better = !prev || gradeRank(grade) > gradeRank(prev.grade) || (grade === prev.grade && accuracy > prev.accuracy);
   const firstClear = isClear(grade) && !isClear(prev?.grade);
@@ -135,6 +137,7 @@ export function recordPlay(p: Progress, id: string, grade: StageGrade, accuracy:
     accuracy: better ? accuracy : prev.accuracy,
     plays: (prev?.plays ?? 0) + 1,
     clears: (prev?.clears ?? 0) + (isClear(grade) ? 1 : 0),
+    diff: better ? diff : prev.diff,
   };
   return { progress: { ...p, best: { ...p.best, [id]: rec } }, newBest: better, firstClear };
 }
@@ -152,6 +155,7 @@ export function sanitizeProgress(raw: unknown): Progress {
     for (const [id, v] of Object.entries(r.best)) {
       if (v && GRADE_ORDER.includes(v.grade) && Number.isFinite(v.accuracy)) {
         p.best[id] = { grade: v.grade, accuracy: v.accuracy, plays: v.plays | 0, clears: v.clears | 0 };
+        if (typeof v.diff === 'string') p.best[id].diff = v.diff;
       }
     }
   }

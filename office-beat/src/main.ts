@@ -8,6 +8,7 @@ import { EditorScene } from './scenes/EditorScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultScene } from './scenes/ResultScene';
 import { RhythmStageScene } from './scenes/RhythmStageScene';
+import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { clock, engine, setTapInput } from './services';
 import { RES } from './ui/ui';
@@ -29,7 +30,7 @@ const game = new Phaser.Game({
   input: { activePointers: 4 },
   render: { antialias: true },
   disableContextMenu: true,
-  scene: [TitleScene, MenuScene, CalibrationScene, RhythmStageScene, ResultScene, CutsceneScene, EditorScene, DebugScene],
+  scene: [TitleScene, MenuScene, CalibrationScene, RhythmStageScene, ResultScene, CutsceneScene, SettingsScene, EditorScene, DebugScene],
 });
 
 game.events.once(Phaser.Core.Events.READY, () => {

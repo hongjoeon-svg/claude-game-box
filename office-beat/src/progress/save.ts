@@ -30,8 +30,8 @@ function save(p: Progress): Promise<void> {
   return storage.setJSON(KEY, p);
 }
 
-export function savePlay(id: string, grade: StageGrade, accuracy: number): { newBest: boolean; firstClear: boolean } {
-  const r = recordPlay(current, id, grade, accuracy);
+export function savePlay(id: string, grade: StageGrade, accuracy: number, diff = 'normal'): { newBest: boolean; firstClear: boolean } {
+  const r = recordPlay(current, id, grade, accuracy, diff);
   void save(r.progress);
   return { newBest: r.newBest, firstClear: r.firstClear };
 }

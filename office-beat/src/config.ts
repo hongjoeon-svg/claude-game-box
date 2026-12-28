@@ -28,6 +28,6 @@ export const COLORS = {
 };
 
 /** URL 옵션: ?debug (오버레이), ?jank=30 (매 프레임 30ms 일부러 멈춤: 프레임 저하 테스트) */
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 export const DEBUG = params.has('debug');
 export const JANK_MS = Number(params.get('jank') ?? 0) || 0;

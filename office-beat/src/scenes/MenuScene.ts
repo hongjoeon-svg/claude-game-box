@@ -5,7 +5,8 @@ import Phaser from 'phaser';
 import { COLORS, GAME_W } from '../config';
 import { safeInsets } from '../platform/safeArea';
 import { CUTSCENES } from '../progress/cutscenes';
-import { UNLOCK_ALL, progress, resetProgress } from '../progress/save';
+import { UNLOCK_ALL, progress } from '../progress/save';
+import { DIFFICULTY_LABEL, type Difficulty } from '../settings';
 import {
   DEPARTMENTS,
   MAIN,
@@ -34,7 +35,7 @@ const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 interface MenuSpots {
   stages: Record<string, { x: number; y: number }>;
   editor: { x: number; y: number };
-  calibration: { x: number; y: number };
+  settings: { x: number; y: number };
 }
 
 export class MenuScene extends Phaser.Scene {
@@ -58,7 +59,7 @@ export class MenuScene extends Phaser.Scene {
     // 컷씬을 연타로 넘기다 메뉴가 바로 눌리지 않게 잠깐 입력을 막는다
     const guard = this.add.zone(cx, 422, GAME_W, 844).setInteractive().setDepth(1000);
     this.time.delayedCall(350, () => guard.destroy());
-    this.spots = { stages: {}, editor: { x: 0, y: 0 }, calibration: { x: 0, y: 0 } };
+    this.spots = { stages: {}, editor: { x: 0, y: 0 }, settings: { x: 0, y: 0 } };
     this.header(top);
 
     let y = top + 120;
@@ -77,10 +78,10 @@ export class MenuScene extends Phaser.Scene {
     const b1 = { x: cx - bw - 6, y };
     const b2 = { x: cx, y };
     button(this, b1.x, y, bw, 46, '채보 편집', () => this.start('Editor'), { size: 15 });
-    button(this, b2.x, y, bw, 46, '싱크 보정', () => this.start('Calibration'), { size: 15 });
-    button(this, cx + bw + 6, y, bw, 46, '부서·설정', () => this.morePanel(), { size: 15 });
+    button(this, b2.x, y, bw, 46, '설정', () => this.scene.start('Settings'), { size: 15 });
+    button(this, cx + bw + 6, y, bw, 46, '부서 이동', () => this.morePanel(), { size: 15 });
     this.spots.editor = b1;
-    this.spots.calibration = b2;
+    this.spots.settings = b2;
     text(this, cx, y + 42, `싱크 보정값 ${fmtMs(clock.offsetSec)} · 블루투스 이어폰이면 보정을 다시`, 12, { color: '#6f7a94', bold: false });
 
     const ob = (window as unknown as { __ob?: Record<string, unknown> }).__ob;
@@ -156,7 +157,7 @@ export class MenuScene extends Phaser.Scene {
       seal.fillStyle(0xffffff, 0.95).fillCircle(rx, 0, 17);
       seal.lineStyle(3, col, 1).strokeCircle(rx, 0, 15);
       parts.push(seal, text(this, rx, -1, best.grade, 18, { color: hex(col) }));
-      parts.push(text(this, rx - 26, 0, `${Math.round(best.accuracy * 100)}%`, 12, { color: '#ffffffcc', origin: [1, 0.5], bold: false }));
+      parts.push(text(this, rx - 26, 0, `${best.diff && best.diff !== 'normal' ? DIFFICULTY_LABEL[best.diff as Difficulty] + ' · ' : ''}${Math.round(best.accuracy * 100)}%`, 12, { color: '#ffffffcc', origin: [1, 0.5], bold: false }));
     } else {
       const tag = this.add.graphics();
       tag.fillStyle(0xffd23f, 1).fillRoundedRect(rx - 22, -11, 44, 22, 11);
@@ -180,7 +181,7 @@ export class MenuScene extends Phaser.Scene {
     return g;
   }
 
-  /** 부서 목록(추가 부서 팩 자리) + 기록 초기화 */
+  /** 부서 목록 (추가 부서 팩 자리) */
   private morePanel(): void {
     const cx = GAME_W / 2;
     const objs: Phaser.GameObjects.GameObject[] = [];
@@ -188,7 +189,7 @@ export class MenuScene extends Phaser.Scene {
     const dim = this.add.rectangle(cx, 422, GAME_W, 844, 0x000000, 0.6).setDepth(100).setInteractive();
     objs.push(dim);
     const g = this.add.graphics().setDepth(101);
-    g.fillStyle(COLORS.panel, 1).fillRoundedRect(25, 200, GAME_W - 50, 420, 18);
+    g.fillStyle(COLORS.panel, 1).fillRoundedRect(25, 200, GAME_W - 50, 360, 18);
     objs.push(g, text(this, cx, 236, '부서 이동', 22).setDepth(102));
     let y = 290;
     for (const d of DEPARTMENTS) {
@@ -203,17 +204,7 @@ export class MenuScene extends Phaser.Scene {
       y += 60;
     }
     objs.push(text(this, cx, y + 4, '부서마다 새로운 업무 6종 + 승진 스토리', 12, { color: COLORS.sub, bold: false }).setDepth(102));
-    let armed = false;
-    const reset = button(this, cx, 500, 300, 46, '진행 기록 초기화', () => {
-      if (!armed) {
-        armed = true;
-        toast(this, '한 번 더 누르면 모든 평가·승진 기록이 지워집니다', 160, 2200);
-        return;
-      }
-      void resetProgress().then(() => this.scene.restart());
-    }, { size: 14, fill: 0x5a2f35 });
-    objs.push(reset.setDepth(102));
-    objs.push(button(this, cx, 572, 200, 50, '닫기', close, { size: 16 }).setDepth(102));
+    objs.push(button(this, cx, 500, 200, 50, '닫기', close, { size: 16 }).setDepth(102));
   }
 
   private start(key: string, data?: object): void {

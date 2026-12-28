@@ -1,0 +1,35 @@
+
+  VITE v5.4.21  ready in 117 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+12:47:40 AM [vite] page reload src/scenes/RhythmStageScene.ts
+12:47:40 AM [vite] page reload src/scenes/SettingsScene.ts
+12:47:40 AM [vite] page reload src/stage/views/remix.ts
+12:49:20 AM [vite] page reload src/scenes/RhythmStageScene.ts
+1:04:12 AM [vite] page reload src/config.ts
+1:04:12 AM [vite] page reload src/main.ts
+1:04:12 AM [vite] page reload src/progress/save.ts
+1:04:12 AM [vite] page reload src/progress/story.ts
+1:04:12 AM [vite] page reload src/scenes/MenuScene.ts
+1:04:12 AM [vite] page reload src/scenes/ResultScene.ts
+1:04:12 AM [vite] page reload src/scenes/RhythmStageScene.ts
+1:04:12 AM [vite] page reload src/scenes/TitleScene.ts
+1:04:12 AM [vite] page reload src/stage/views/remix.ts
+1:04:12 AM [vite] page reload src/ui/ui.ts
+1:04:12 AM [vite] page reload src/audio/synth.ts
+1:04:43 AM [vite] page reload src/audio/synth.ts
+1:04:43 AM [vite] page reload src/config.ts
+1:04:43 AM [vite] page reload src/main.ts
+1:04:43 AM [vite] page reload src/progress/save.ts
+1:04:43 AM [vite] page reload src/progress/story.ts
+1:04:43 AM [vite] page reload src/scenes/MenuScene.ts
+1:04:43 AM [vite] page reload src/scenes/ResultScene.ts
+1:04:43 AM [vite] page reload src/scenes/RhythmStageScene.ts
+1:04:43 AM [vite] page reload src/scenes/TitleScene.ts
+1:04:43 AM [vite] page reload src/stage/views/remix.ts
+1:04:43 AM [vite] page reload src/ui/ui.ts
+1:04:53 AM [vite] page reload src/ui/ui.ts
+1:05:31 AM [vite] page reload src/ui/ui.ts
+1:06:53 AM [vite] page reload src/ui/ui.ts
+1:07:24 AM [vite] page reload src/ui/ui.ts

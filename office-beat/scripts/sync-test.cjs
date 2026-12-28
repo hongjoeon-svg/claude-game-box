@@ -86,6 +86,8 @@ async function main() {
   const only = process.env.STAGES ? process.env.STAGES.split(',').map(Number) : null;
   const runs = STAGE_NAMES.map((name, n) => ({ name, n, jank: 0 }));
   runs.push({ name: '결재 도장', n: 0, jank: 40 }, { name: '키보드 타자', n: 4, jank: 40 }, { name: '팀장 승진 시험', n: 6, jank: 40 });
+  // 시작 카드의 "연습하기" → 연습 채보 (결과 화면 대신 연습 끝 패널)
+  runs.push({ name: '연습: 퇴근 카드', n: 5, jank: 0, practice: true });
   const onlyJank = process.env.JANK ? Number(process.env.JANK) : null;
   results.stages = [];
   for (const r of runs) {
@@ -102,6 +104,12 @@ async function main() {
       const spot = await page.evaluate((id) => window.__ob.menu.stages[id], id);
       await tap(spot.x, spot.y);
     }
+    // 시작 카드 → 시작 (또는 연습하기)
+    await page.waitForFunction(() => window.__ob && window.__ob.card, null, { timeout: 15000 });
+    const card = await page.evaluate(() => window.__ob.card);
+    const btn = r.practice ? card.practice : card.start;
+    await tap(btn.x, btn.y);
+    if (r.practice) await page.waitForFunction(() => window.__ob.stage && window.__ob.stage.chart.id.endsWith(':practice'), null, { timeout: 15000 });
     await page.waitForFunction(() => window.__ob && window.__ob.points && window.__ob.stage.state === 'playing', null, { timeout: 15000 });
     await sleep(200);
     const { points, end } = await page.evaluate(() => {
@@ -136,8 +144,8 @@ async function main() {
     }
     await waitUntil((await heardAt(page, end)) + 1500);
     await Promise.all(pending.splice(0));
-    await page.waitForFunction(() => window.__ob.result, null, { timeout: 10000 }).catch(() => {});
-    const s = await page.evaluate(() => ({ ...window.__ob.judge.stats(), fps: window.__ob.stage.game.loop.actualFps, result: window.__ob.result?.grade ?? null }));
+    await page.waitForFunction((pr) => (pr ? window.__ob.practiceDone : window.__ob.result), r.practice, { timeout: 10000 }).catch(() => {});
+    const s = await page.evaluate(() => ({ ...window.__ob.judge.stats(), fps: window.__ob.stage.game.loop.actualFps, result: window.__ob.result?.grade ?? (window.__ob.practiceDone ? '연습끝' : null) }));
     console.log(`${r.name} jank=${r.jank}ms fps≈${s.fps.toFixed(0)}  P/G/M=${s.perfect}/${s.good}/${s.miss}  빈탭=${s.empty}  평균오차=${(s.meanDelta * 1000).toFixed(1)}ms  ±${(s.stdDelta * 1000).toFixed(1)}ms  평가=${s.result}`);
     if (s.miss || s.empty) {
       const d = await page.evaluate(() => ({
@@ -197,7 +205,7 @@ async function main() {
   console.log(`편집기 녹음: ${JSON.stringify(ed.notes)}  임시저장=${ed.draft}  → ${editorOk ? '일치' : '불일치'}`);
   await browser.close();
 
-  const stagesOk = results.stages.every((s) => s.miss === 0 && s.empty === 0 && Math.abs(s.meanDelta) < 0.01 && s.perfect >= s.total - 1 && s.result === 'S');
+  const stagesOk = results.stages.every((s) => s.miss === 0 && s.empty === 0 && Math.abs(s.meanDelta) < 0.01 && s.perfect >= s.total - 1 && (s.result === 'S' || s.result === '연습끝'));
   const ok = Math.abs(results.calibrationMs - DEVICE_LAG_MS) <= 8 && stagesOk && editorOk;
   console.log(ok ? '✅ 싱크 테스트 통과' : '❌ 싱크 테스트 실패');
   process.exit(ok ? 0 : 1);

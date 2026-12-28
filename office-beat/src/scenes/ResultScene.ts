@@ -1,13 +1,14 @@
 // 결과 화면: 평가 도장(S/A/B/C) 쾅 + 판정 개수 + 부장님 한마디 + (필요하면) 보정값 추천.
 
 import Phaser from 'phaser';
-import { fanfare, stampHit } from '../audio/synth';
+import { fanfare, jingleClean, stampHit } from '../audio/synth';
 import { COLORS, DEBUG, GAME_W } from '../config';
 import { haptics } from '../platform/haptics';
 import type { Chart } from '../rhythm/chart';
 import { gradeFor, type JudgeStats, type StageGrade } from '../rhythm/Judge';
 import { clock, engine, saveCalibration } from '../services';
 import { savePlay, progress } from '../progress/save';
+import { DIFFICULTY_LABEL, type Difficulty } from '../settings';
 import { isClear, isUnlocked, pendingCutscene, storyStages } from '../progress/story';
 import { getChart } from '../rhythm/charts';
 import { Boss } from '../stage/art';
@@ -20,6 +21,7 @@ export interface ResultData {
   chart: Chart;
   stats: JudgeStats;
   returnTo: string;
+  difficulty?: Difficulty;
 }
 
 const GRADE_COLOR: Record<StageGrade, number> = { S: 0xffb400, A: COLORS.accent, B: 0x4f8fe0, C: 0x7d8597 };
@@ -39,13 +41,14 @@ export class ResultScene extends Phaser.Scene {
   create(): void {
     setupCamera(this);
     const { chart, stats: s, returnTo } = this.data0;
+    const diff = this.data0.difficulty ?? 'normal';
     const def = viewDef(chart.view);
     const grade = gradeFor(s.accuracy);
     const cx = GAME_W / 2;
 
     this.add.rectangle(cx, 0, GAME_W, 330, 0x26304a).setOrigin(0.5, 0);
     text(this, cx, 70, def.resultTitle, 30);
-    text(this, cx, 106, chart.title, 15, { color: COLORS.sub, bold: false });
+    text(this, cx, 106, `${chart.title} · 난이도 ${DIFFICULTY_LABEL[diff]}`, 15, { color: diff === 'hard' ? COLORS.gold : COLORS.sub, bold: false });
 
     // 결재 서류 + 평가 도장
     const paper = this.add.graphics();
@@ -84,10 +87,25 @@ export class ResultScene extends Phaser.Scene {
           stampHit(engine.ctx, engine.sfx, now, true);
           fanfare(engine.ctx, engine.sfx, now + 0.15, grade === 'S' || grade === 'A');
           haptics.impact('heavy');
+          if (clean) {
+            jingleClean(engine.ctx, engine.sfx, now + 0.9);
+            this.time.delayedCall(900, () => {
+              haptics.impact('success');
+              ribbon.setVisible(true).setScale(0.3);
+              this.tweens.add({ targets: ribbon, scale: 1, duration: 260, ease: 'Back.Out' });
+            });
+          }
           this.cameras.main.shake(120, 0.006);
         },
       });
     });
+
+    // 미스 0 = 무결점 (전부 Perfect면 올 퍼펙트)
+    const clean = s.miss === 0 && s.total > 0;
+    const ribbon = this.add.container(cx + 82, 330).setAngle(-6).setVisible(false).setDepth(5);
+    const rg = this.add.graphics();
+    rg.fillStyle(0xffd23f, 1).fillRoundedRect(-62, -14, 124, 28, 8);
+    ribbon.add([rg, text(this, 0, 0, s.good === 0 ? '올 퍼펙트!' : '무결점 처리!', 15, { color: COLORS.ink })]);
 
     // 부장님 한마디
     const boss = new Boss(this, 80, 500, 0.62, 1);
@@ -126,7 +144,7 @@ export class ResultScene extends Phaser.Scene {
     else {
       const story = storyStages();
       const prevBest = progress().best[chart.id];
-      const r = savePlay(chart.id, grade, s.accuracy);
+      const r = savePlay(chart.id, grade, s.accuracy, diff);
       let note = '';
       if (r.firstClear) {
         const next = story[story.indexOf(chart.id) + 1];
@@ -157,6 +175,6 @@ export class ResultScene extends Phaser.Scene {
 
   private retry(): void {
     const { chart, returnTo } = this.data0;
-    this.scene.start('Stage', { chart, returnTo } satisfies StageData);
+    this.scene.start('Stage', { chart, returnTo, skipCard: true } satisfies StageData);
   }
 }

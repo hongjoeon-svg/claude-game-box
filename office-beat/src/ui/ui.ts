@@ -2,7 +2,9 @@
 // 레티나에서 선명하게 보이도록 내부 해상도를 RES배로 키우고 카메라 줌으로 맞춘다.
 
 import Phaser from 'phaser';
+import { uiTap } from '../audio/synth';
 import { COLORS, FONT, GAME_H, GAME_W } from '../config';
+import { engine } from '../services';
 
 export const RES = Math.min(3, Math.max(2, Math.round(window.devicePixelRatio || 1)));
 
@@ -10,6 +12,15 @@ export function setupCamera(scene: Phaser.Scene): void {
   const cam = scene.cameras.main;
   cam.setZoom(RES);
   cam.centerOn(GAME_W / 2, GAME_H / 2);
+  cam.fadeIn(160, 0, 0, 0);
+  // 페이드가 끝나도 효과가 남아 매 프레임 전체 화면을 한 번 더 그린다 (헤드리스에서 FPS 40% 손해) → 끝나면 지운다
+  cam.once(Phaser.Cameras.Scene2D.Events.FADE_IN_COMPLETE, () => cam.fadeEffect.reset());
+}
+
+/** 버튼 "톡" (오디오가 아직 잠겨 있으면 조용히 넘어감) */
+export function clickSound(high = false): void {
+  if (engine.ctx.state !== 'running') return;
+  uiTap(engine.ctx, engine.sfx, engine.ctx.currentTime, high);
 }
 
 /** DOM 좌표 → 게임(디자인) 좌표 */
@@ -87,6 +98,7 @@ export function pressable(c: Phaser.GameObjects.Container, w: number, h: number,
     c.setScale(base);
     if (!armed) return;
     armed = false;
+    clickSound();
     onClick();
   });
   return c;

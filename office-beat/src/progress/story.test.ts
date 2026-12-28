@@ -68,7 +68,7 @@ describe('승진 스토리', () => {
     expect(r.newBest && r.firstClear).toBe(true);
     r = recordPlay(r.progress, 'stamp', 'C', 0.99);
     expect(r.newBest).toBe(false);
-    expect(r.progress.best.stamp).toEqual({ grade: 'B', accuracy: 0.7, plays: 2, clears: 1 });
+    expect(r.progress.best.stamp).toEqual({ grade: 'B', accuracy: 0.7, plays: 2, clears: 1, diff: 'normal' });
     r = recordPlay(r.progress, 'stamp', 'B', 0.75);
     expect(r.newBest).toBe(true);
     expect(r.firstClear).toBe(false);

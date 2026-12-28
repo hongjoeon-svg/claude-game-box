@@ -332,3 +332,15 @@ export function fanfare(ctx: BaseAudioContext, out: AudioNode, when: number, goo
   const notes = good ? [523.25, 659.25, 783.99, 1046.5] : [392, 369.99, 349.23, 329.63];
   notes.forEach((f, i) => tone(ctx, out, when + i * 0.09, good ? 'square' : 'triangle', f, 0.06, 0.004, i === 3 ? 0.5 : 0.1));
 }
+
+/** UI 버튼 "톡" */
+export function uiTap(ctx: BaseAudioContext, out: AudioNode, when: number, high = false): void {
+  tone(ctx, out, when, 'triangle', high ? 1175 : 880, 0.1, 0.002, 0.06);
+  tone(ctx, out, when + 0.025, 'sine', high ? 1760 : 1320, 0.05, 0.002, 0.05);
+}
+
+/** 무결점(미스 0) 축하 팡파레: 상승 아르페지오 + 반짝 */
+export function jingleClean(ctx: BaseAudioContext, out: AudioNode, when: number): void {
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(ctx, out, when + i * 0.07, 'square', f, 0.07, 0.003, 0.25));
+  [2093, 2637, 3136].forEach((f, i) => tone(ctx, out, when + 0.4 + i * 0.05, 'sine', f, 0.06, 0.002, 0.4));
+}

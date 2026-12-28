@@ -52,6 +52,7 @@ class RemixView extends StageView {
   private bannerTitle!: Phaser.GameObjects.Text;
   private bannerSub!: Phaser.GameObjects.Text;
   private step!: Phaser.GameObjects.Text;
+  private introShown = false;
 
   protected build(): void {
     const subs = splitRemix(this.c.chart, this.c.points);
@@ -118,7 +119,8 @@ class RemixView extends StageView {
     this.hint = p.view.hint;
     this.popupY = p.view.popupY;
     this.step.setText(`업무 ${si + 1}/${this.parts.length}`);
-    this.showBanner(first ? '팀장 승진 시험' : `${p.icon} ${p.label}`, first ? `첫 업무: ${p.label}` : p.view.hint);
+    // 첫 배너는 곡이 시작할 때 (시작 카드 뒤에서 미리 사라지지 않게)
+    if (!first) this.showBanner(`${p.icon} ${p.label}`, p.view.hint);
     if (!first) this.scene.cameras.main.flash(120, 255, 255, 255);
   }
 
@@ -152,6 +154,10 @@ class RemixView extends StageView {
   }
 
   update(t: number): void {
+    if (!this.introShown) {
+      this.introShown = true;
+      this.showBanner('팀장 승진 시험', `첫 업무: ${this.parts[0].label}`);
+    }
     this.activate(this.partAt(t));
     const si = this.active;
     this.capture(si, () => this.parts[si].view.update(t));
