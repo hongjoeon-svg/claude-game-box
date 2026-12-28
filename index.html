@@ -205,6 +205,8 @@
 // cats: 이 게임이 보이는 탭 — '1' 1인(AI·봇으로 혼자 가능 포함), '2' 2인, '3' 3인 이상, 'party' 단체/파티
 // c: 카드 포인트 컬러, emo2: 상단 일러스트의 보조 소품
 const GAMES = [
+  { id: 'chromamixer', cats: ['1', '2', '3', 'party'], c: '#5b7cff', emoji: '🎨', emo2: '💡', name: '크로마 믹서: RGB 조색사', ppl: '1~40인', extra: ['👁️ 색감 대결', '👀 실시간 눈치싸움', '🤖 AI와 혼자도'],
+    desc: '전광판의 색을 눈으로만 보고 15초 안에 폰 RGB 슬라이더로 똑같이 섞어라! 실시간으로 변하는 방 전체 평균 색을 힐끔거리며 4라운드 승부', how: '📺 프로젝터에서 열고 📱 QR·방 코드로 입장', url: 'chroma-mixer.html?role=host' },
   { id: 'flashmaze', cats: ['2', '3', 'party'], c: '#ffb547', emoji: '🔦', emo2: '💀', name: '어둠 속의 손전등: 미로 탈출', ppl: '2~16인', extra: ['🗣️ 목소리 협동', '😈 관제탑의 배신'],
     desc: '손전등은 단 한 명! 관제탑 폰에만 10×10 미로가 보인다. 목소리만 믿고 30초 안에 탈출하라. 그런데 함정에 빠뜨리면 관제탑이 +300P…', how: '📺 프로젝터에서 열고 📱 QR·방 코드로 입장', url: 'flashlight-maze.html?role=host' },
   { id: 'magnetcore', cats: ['2', '3', 'party'], c: '#2ef2ff', emoji: '🧲', emo2: '😈', name: '자석 코어: 극성 줄다리기', ppl: '2~30인', extra: ['🕹️ 실시간 물리', '😈 비밀 배신자'],
