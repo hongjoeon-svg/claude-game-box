@@ -10,8 +10,8 @@ import { createStore } from './platform/storage';
 import { setHapticsEnabled } from './platform/haptics';
 import { setSoundEnabled } from './platform/sound';
 import { cancelDailyReminder, scheduleDailyReminder } from './platform/notifications';
-import { registerAdUI } from './monetization/ads';
-import { setDevPurchaseMode } from './monetization/purchases';
+import { initAds, registerAdUI, setAdFree } from './monetization/ads';
+import { initPurchases, refreshSubscription, setDevPurchaseMode } from './monetization/purchases';
 import { DEV_DATE, DEV_MODE, todayKey } from './game/clock';
 import { SaveManager, type SaveData } from './game/save';
 import { QuizSession } from './game/session';
@@ -64,6 +64,26 @@ export class App {
       if (document.visibilityState === 'visible' && (this.current === 'home' || this.current === 'result')) this.go(this.current);
     });
     this.go('home');
+    this.initMonetization();
+  }
+
+  /** 광고 SDK·구독 상태 — 앱(네이티브)에서만 실제로 동작하고, 웹에서는 아무것도 하지 않는다 */
+  private initMonetization(): void {
+    setAdFree(this.data.subscribed);
+    void initPurchases((active) => this.setSubscribed(active));
+    void refreshSubscription().then((active) => {
+      if (active !== null) this.setSubscribed(active);
+    });
+    void initAds();
+  }
+
+  /** 구독 상태 반영 (결제·복원·갱신·만료) */
+  setSubscribed(active: boolean): void {
+    setAdFree(active);
+    if (this.data.subscribed === active) return;
+    this.data.subscribed = active;
+    this.persist();
+    if (this.current === 'archive') this.go('archive');
   }
 
   /** 풀던 기록 정리: 날짜가 지난 '오늘의 문제'는 남은 문제를 시간 초과로 채워 그날 기록으로 마감 */
