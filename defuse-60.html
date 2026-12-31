@@ -1,0 +1,1602 @@
+<!doctype html><html lang="ko"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>해제 코드 60</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Share+Tech+Mono&display=swap">
+<style>
+/* Layout: one narrow column styled as a field defusal kit — gunmetal casing, screwed-on plates,
+   a red 7-segment LED as the hero, hazard tape as the only loud accent. Deliberately single dark theme. */
+:root{
+  color-scheme: dark;
+  --casing: #181c1f;
+  --casing-2: #1f2427;
+  --plate: #272d31;
+  --plate-hi: #313940;
+  --edge: #3a4248;
+  --glass: #070808;
+  --ink: #e8ecea;
+  --dim: #8d989c;
+  --hazard: #f5b700;
+  --hazard-ink: #1a1400;
+  --led: #ff2a1f;
+  --led-ghost: rgba(255,42,31,.07);
+  --ok: #3ee07f;
+  --ok-ink: #04170c;
+  --lcd: #9cf5c0;
+  --blue: #5aaeff;
+  --violet: #b892ff;
+  --teal: #3dd6c6;
+  --pink: #ff6fae;
+  --orange: #ff8a3d;
+  --font-display: "Black Han Sans", "IBM Plex Sans KR", sans-serif;
+  --font-body: "IBM Plex Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "Share Tech Mono", ui-monospace, monospace;
+  --r: 12px;
+}
+html, body{ height:100%; }
+body{
+  margin:0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,.04), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px),
+    var(--casing);
+}
+*{ box-sizing: border-box; }
+h1,h2,h3{ font-family: var(--font-display); font-weight:400; text-wrap: balance; margin:0; letter-spacing:.01em; }
+h2{ font-size: 1.35rem; }
+h3{ font-size: 1.08rem; }
+button{ font-family: var(--font-body); cursor:pointer; color: inherit; }
+button:focus-visible, input:focus-visible{ outline: 2px solid var(--hazard); outline-offset: 2px; }
+
+#app{ min-height:100%; display:flex; flex-direction:column; }
+
+/* ---- top bar ---- */
+.tape{ height: 7px; background: repeating-linear-gradient(-45deg, var(--hazard) 0 12px, #111 12px 24px); }
+.topbar{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding: 12px 16px; border-bottom: 1px solid var(--edge);
+  background: linear-gradient(180deg, var(--casing-2), var(--casing));
+}
+.topbar .title{ font-family: var(--font-display); font-size: 1.15rem; white-space:nowrap; display:flex; align-items:center; gap:8px; }
+.topbar .title .led-dot{ width:8px; height:8px; border-radius:50%; background: var(--led); box-shadow: 0 0 8px var(--led); animation: blink 1.2s steps(2) infinite; }
+.topbar .right{ display:flex; align-items:center; gap:10px; min-width:0; }
+.topbar .sub{ color: var(--dim); font-size:.8rem; letter-spacing:.06em; font-family: var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.icon-btn{
+  width: 38px; height: 38px; border-radius: 10px; border:1px solid var(--edge); background: var(--plate);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.icon-btn svg{ width:20px; height:20px; }
+
+main{ flex:1; display:flex; flex-direction:column; padding-block: 20px 32px; padding-inline: 16px; max-width: 640px; margin: 0 auto; width:100%; gap: 18px; }
+.view{ display:flex; flex-direction:column; gap: 16px; }
+
+/* ---- plates (screwed-on panels) ---- */
+.plate{
+  --s: radial-gradient(circle, #5d666c 0 2.2px, #2a3034 2.6px 3.4px, transparent 3.8px);
+  position: relative;
+  border-radius: var(--r); padding: 22px 20px; display:flex; flex-direction:column; gap: 14px;
+  background:
+    var(--s) 9px 9px / 8px 8px no-repeat,
+    var(--s) calc(100% - 9px) 9px / 8px 8px no-repeat,
+    var(--s) 9px calc(100% - 9px) / 8px 8px no-repeat,
+    var(--s) calc(100% - 9px) calc(100% - 9px) / 8px 8px no-repeat,
+    linear-gradient(180deg, var(--plate-hi), var(--plate));
+  border: 1px solid var(--edge);
+  box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 10px 24px rgba(0,0,0,.35);
+}
+.eyebrow{ font-family: var(--font-mono); font-size:.74rem; letter-spacing:.16em; color: var(--dim); text-transform: uppercase; }
+
+/* ---- 7-segment LED ---- */
+.led-housing{
+  background: var(--glass); border-radius: 10px; padding: 14px 18px;
+  border: 1px solid #000; box-shadow: inset 0 2px 10px rgba(0,0,0,.9), 0 0 0 4px var(--casing-2), 0 0 0 5px var(--edge);
+  display:flex; justify-content:center; align-items:center;
+  transition: box-shadow .2s;
+}
+.seg{ display:flex; align-items:stretch; gap: 4px; height: var(--seg-h, 76px); }
+.seg svg{ height:100%; width:auto; overflow:visible; }
+.seg .on{ fill: var(--led); filter: drop-shadow(0 0 4px rgba(255,42,31,.85)); }
+.seg .off{ fill: var(--led-ghost); }
+.seg.blink-colon .colon .on{ animation: blink 1s steps(2) infinite; }
+@keyframes blink{ 50%{ opacity:.15; } }
+.led-housing.critical{ box-shadow: inset 0 2px 10px rgba(0,0,0,.9), 0 0 0 4px #3a0d0a, 0 0 0 5px var(--led), 0 0 40px rgba(255,42,31,.45); }
+.led-housing.critical .seg{ --seg-h: 96px; }
+.led-housing.small .seg{ --seg-h: 52px; }
+.led-housing.small.critical .seg{ --seg-h: 70px; }
+.led-housing.pulse .seg{ animation: thump .45s cubic-bezier(.2,1.6,.4,1); }
+.led-housing.shake{ animation: jolt .25s; }
+@keyframes thump{ 0%{ transform: scale(1.22); } 100%{ transform: scale(1); } }
+@keyframes jolt{ 0%,100%{ transform: translate(0); } 20%{ transform: translate(-4px,1px) rotate(-.6deg); } 40%{ transform: translate(4px,-1px) rotate(.6deg); } 60%{ transform: translate(-3px,0); } 80%{ transform: translate(2px,1px); } }
+
+/* ---- hero ---- */
+.hero{ display:flex; flex-direction:column; align-items:center; gap: 18px; padding-top: 6px; text-align:center; }
+.hero h1{ font-size: clamp(2.2rem, 9vw, 3.2rem); line-height:1; }
+.hero h1 em{ font-style:normal; color: var(--hazard); }
+.hero p{ color: var(--dim); font-size:.95rem; margin:0; line-height:1.65; max-width: 34em; }
+.wires{ display:flex; flex-direction:column; gap:6px; width: min(260px, 70%); }
+.wires span{ height:6px; border-radius: 4px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+.rules{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width:100%; }
+.rules div{ background: var(--casing-2); border:1px solid var(--edge); border-radius: 10px; padding: 10px 8px; display:flex; flex-direction:column; gap:2px; }
+.rules b{ font-family: var(--font-mono); font-size: 1.3rem; color: var(--hazard); font-weight:400; }
+.rules span{ font-size: .76rem; color: var(--dim); }
+
+.role-grid{ display:grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 480px){ .role-grid{ grid-template-columns: 1fr; } }
+.role-btn{
+  text-align:left; display:flex; flex-direction:column; gap:8px; padding: 20px 18px; border-radius: var(--r);
+  background: linear-gradient(180deg, var(--plate-hi), var(--plate)); border:1px solid var(--edge);
+  box-shadow: 0 4px 0 #0e1113, 0 10px 20px rgba(0,0,0,.3);
+  transition: transform .08s, box-shadow .08s, border-color .15s;
+}
+.role-btn:hover{ border-color: var(--hazard); }
+.role-btn:active{ transform: translateY(3px); box-shadow: 0 1px 0 #0e1113; }
+.role-btn .tagline{ font-family: var(--font-mono); font-size:.72rem; letter-spacing:.14em; color: var(--hazard); }
+.role-btn .label{ font-family: var(--font-display); font-size: 1.3rem; }
+.role-btn .desc{ color: var(--dim); font-size: .85rem; line-height:1.5; }
+
+/* ---- form ---- */
+.field{ display:flex; flex-direction:column; gap:6px; }
+.field label{ font-size:.8rem; color: var(--dim); font-weight:500; }
+.field input{
+  background: var(--glass); border:1px solid var(--edge); border-radius:10px; color: var(--ink);
+  padding: 13px 14px; font-size: 1rem; width:100%; font-family: var(--font-body);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.6);
+}
+.field input:focus{ outline:none; border-color: var(--hazard); }
+.field input.code{ font-family: var(--font-mono); letter-spacing:.3em; text-transform:uppercase; color: var(--hazard); font-size: 1.3rem; }
+
+/* ---- tactile buttons ---- */
+.btn{
+  --face: var(--plate-hi); --under: #0e1113; --txt: var(--ink);
+  border: none; border-radius: 10px; padding: 14px 18px; font-weight:700; font-size: 1rem;
+  background: var(--face); color: var(--txt);
+  box-shadow: 0 4px 0 var(--under), inset 0 1px 0 rgba(255,255,255,.18);
+  transition: transform .06s, box-shadow .06s, filter .15s;
+}
+.btn:hover:not(:disabled){ filter: brightness(1.08); }
+.btn:active:not(:disabled){ transform: translateY(3px); box-shadow: 0 1px 0 var(--under), inset 0 1px 0 rgba(255,255,255,.18); }
+.btn.primary{ --face: var(--hazard); --under: #8a6600; --txt: var(--hazard-ink); }
+.btn.go{ --face: var(--ok); --under: #17733e; --txt: var(--ok-ink); }
+.btn.danger{ --face: var(--led); --under: #7a110b; --txt: #fff; }
+.btn.ghost{ --face: var(--plate); border:1px solid var(--edge); }
+.btn:disabled{ opacity:.4; cursor:not-allowed; }
+.btn-row{ display:flex; gap:10px; flex-wrap:wrap; }
+.btn-row .btn{ flex:1; }
+
+.code-plate{ display:flex; flex-direction:column; align-items:center; gap:10px; }
+.code-plate .code{
+  font-family: var(--font-mono); font-size: clamp(2.4rem, 12vw, 3.4rem); letter-spacing:.22em; color: var(--hazard);
+  text-shadow: 0 0 16px rgba(245,183,0,.35); word-break: break-all; text-align:center; padding-left:.22em;
+}
+
+/* ---- waiting room ---- */
+.lobby-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.lobby-count{ font-family: var(--font-mono); color: var(--dim); font-size:.95rem; }
+.lobby-count b{ color: var(--ok); font-size:1.3rem; font-weight:400; }
+.roster{ display:flex; flex-direction:column; gap:8px; }
+.roster .row{
+  display:flex; align-items:center; gap:12px; padding: 10px 12px; min-width:0;
+  background: var(--casing-2); border:1px solid var(--edge); border-radius: 10px;
+  animation: slot-in .4s cubic-bezier(.2,1.3,.4,1);
+}
+.roster .row.me{ border-color: var(--blue); }
+.roster .row.empty{ border-style: dashed; background: transparent; color: var(--dim); animation:none; }
+.roster .num{
+  width: 36px; height: 36px; border-radius: 8px; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  background: var(--glass); font-family: var(--font-mono); font-size: 1.15rem; color: var(--lcd); box-shadow: inset 0 1px 4px rgba(0,0,0,.8);
+}
+.roster .row.host .num{ color: var(--hazard); }
+.roster .name{ flex:1; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.roster .tag{ font-size:.72rem; padding: 3px 8px; border-radius:999px; border:1px solid var(--edge); color: var(--dim); flex-shrink:0; }
+.roster .tag.host{ border-color: var(--hazard); color: var(--hazard); }
+.roster .tag.me{ border-color: var(--blue); color: var(--blue); }
+.roster .live{ width:9px; height:9px; border-radius:50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); flex-shrink:0; }
+@keyframes slot-in{ from{ opacity:0; transform: translateX(-10px); } to{ opacity:1; transform:none; } }
+.waiting-dots::after{ content:''; animation: dots 1.4s steps(4) infinite; }
+@keyframes dots{ 0%{ content:''; } 25%{ content:'.'; } 50%{ content:'..'; } 75%{ content:'...'; } }
+.toast{
+  position: fixed; left:50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  background: var(--plate-hi); border:1px solid var(--ok); color: var(--ink);
+  padding: 11px 18px; border-radius: 999px; font-size:.92rem; z-index: 30; max-width: calc(100% - 32px);
+  box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  animation: toast-in .3s cubic-bezier(.2,1.4,.4,1);
+}
+@keyframes toast-in{ from{ opacity:0; transform: translate(-50%, 12px); } to{ opacity:1; transform: translate(-50%, 0); } }
+.stepper{ display:flex; align-items:center; gap:12px; }
+.stepper .btn{ width:48px; padding: 10px 0; font-size:1.3rem; }
+.stepper .val{ font-family: var(--font-mono); font-size: 2rem; min-width: 2ch; text-align:center; color: var(--lcd); }
+
+/* ---- round console ---- */
+.round-pips{ display:flex; gap:8px; justify-content:center; }
+.round-pips .pip{ width: 40px; height: 10px; border-radius: 3px; background: var(--glass); border:1px solid var(--edge); }
+.round-pips .pip.pass{ background: var(--ok); border-color: var(--ok); box-shadow: 0 0 10px rgba(62,224,127,.5); }
+.round-pips .pip.fail{ background: var(--led); border-color: var(--led); box-shadow: 0 0 10px rgba(255,42,31,.5); }
+.round-pips .pip.current{ border-color: var(--hazard); animation: blink 1s steps(2) infinite; }
+
+.console{ text-align:center; display:flex; flex-direction:column; gap: 14px; }
+.console .round-label{ color: var(--dim); font-size:.86rem; font-family: var(--font-mono); letter-spacing:.08em; }
+.console .round-label b{ color: var(--ink); font-weight:400; }
+
+.digit-slots{ display:flex; gap: 7px; justify-content:center; flex-wrap:wrap; }
+.digit-slots .slot{
+  width: 46px; height: 60px; background: var(--glass); border-radius:8px; border:1px solid #000;
+  box-shadow: inset 0 2px 8px rgba(0,0,0,.9);
+  display:flex; align-items:center; justify-content:center; font-family: var(--font-mono); font-size: 2rem; color: var(--lcd);
+  text-shadow: 0 0 10px rgba(156,245,192,.6);
+}
+.digit-slots .slot.filled{ border-color: #1d5c39; }
+.digit-slots.shake{ animation: jolt .3s; }
+.digit-slots.shake .slot{ color: var(--led); text-shadow: 0 0 10px var(--led); }
+
+.keypad{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; margin: 0 auto; width:100%; }
+.keypad button{
+  border:none; border-radius:12px; padding: 14px 0; font-family: var(--font-mono); font-size: 1.5rem;
+  background: linear-gradient(180deg, #3a4248, #2b3236); color: var(--ink);
+  box-shadow: 0 4px 0 #0c0f11, inset 0 1px 0 rgba(255,255,255,.15);
+  transition: transform .05s, box-shadow .05s;
+}
+.keypad button:active{ transform: translateY(3px); box-shadow: 0 1px 0 #0c0f11, inset 0 1px 0 rgba(255,255,255,.15); }
+.keypad button.wide{ font-family: var(--font-body); font-size:.85rem; color: var(--dim); }
+
+/* ---- clue cards ---- */
+.clue-list{ display:flex; flex-direction:column; gap:12px; }
+.clue-card{
+  --c: var(--blue);
+  position: relative; overflow:hidden;
+  border-radius: 12px; padding: 18px 18px 18px 22px; display:flex; flex-direction:column; gap: 10px; min-height: 110px;
+  justify-content:center; border: 1px solid color-mix(in srgb, var(--c) 55%, var(--edge));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, var(--plate)), var(--casing-2) 70%);
+  animation: card-in .45s cubic-bezier(.2,1.2,.4,1) both;
+}
+.clue-card::before{ content:''; position:absolute; left:0; top:0; bottom:0; width:5px; background: repeating-linear-gradient(-45deg, var(--c) 0 6px, transparent 6px 12px); opacity:.8; }
+.clue-card:nth-child(2){ animation-delay: .06s; } .clue-card:nth-child(3){ animation-delay: .12s; } .clue-card:nth-child(4){ animation-delay: .18s; } .clue-card:nth-child(n+5){ animation-delay: .24s; }
+@keyframes card-in{ from{ opacity:0; transform: translateY(10px) scale(.98); } to{ opacity:1; transform:none; } }
+.clue-card.number{ --c: var(--blue); }
+.clue-card.symbol{ --c: var(--violet); }
+.clue-card.hint{ --c: var(--hazard); }
+.clue-card.wire{ --c: var(--orange); }
+.clue-card.logic{ --c: var(--teal); }
+.clue-card.dots{ --c: var(--ok); }
+.clue-card.hanja{ --c: var(--pink); }
+.clue-card .kind{ font-family: var(--font-mono); font-size:.74rem; letter-spacing:.16em; color: var(--c); }
+.clue-card .text{ font-size: 1.18rem; line-height:1.5; font-weight:600; }
+.clue-card .big{ font-size: 3rem; line-height:1; font-family: serif; color: var(--c); }
+.wire-line{ display:flex; align-items:center; gap:10px; }
+.wire-line .wire{ flex:1; max-width: 180px; height: 10px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.3); }
+.wire-line .clip{ width:14px; height:18px; border-radius:3px; background: linear-gradient(180deg,#b9c0c4,#6d767b); }
+.dot-grid{ display:grid; grid-template-columns: repeat(9, 1fr); gap:6px; max-width: 320px; }
+.dot-grid span{ aspect-ratio:1; max-width:100%; border-radius: 5px; border: 1.5px solid color-mix(in srgb, var(--ok) 50%, transparent); background: var(--glass); }
+.dot-grid span.on{ background: var(--ok); border-color: var(--ok); box-shadow: 0 0 8px rgba(62,224,127,.6); }
+
+.my-clues{ display:flex; flex-direction:column; gap:12px; }
+.my-clues-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+
+.chips{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.chips .chip{
+  background: var(--casing-2); border:1px solid var(--edge); border-radius: 999px; padding: 6px 12px;
+  font-size:.82rem; display:flex; align-items:center; gap:7px; color: var(--dim);
+}
+.chips .chip .pip{ width:7px; height:7px; border-radius:50%; background: var(--ok); }
+
+/* ---- results ---- */
+.result-screen{ text-align:center; display:flex; flex-direction:column; align-items:center; gap: 12px; padding: 28px 10px 10px; }
+.result-screen .stamp{
+  font-family: var(--font-display); font-size: clamp(2.4rem, 11vw, 3.4rem); line-height:1.05; padding: 8px 18px;
+  border: 4px solid currentColor; border-radius: 10px; transform: rotate(-4deg);
+  animation: stamp .5s cubic-bezier(.2,1.6,.4,1) both;
+}
+.result-screen.pass{ color: var(--ok); }
+.result-screen.fail{ color: var(--led); }
+.result-screen .pw{ font-family: var(--font-mono); letter-spacing:.3em; font-size:1.5rem; color: var(--ink); }
+.result-screen .sub{ color: var(--dim); font-size:.92rem; }
+@keyframes stamp{ from{ opacity:0; transform: rotate(-4deg) scale(2.2); } to{ opacity:1; transform: rotate(-4deg) scale(1); } }
+
+.final-screen{ text-align:center; padding: 28px 10px 10px; display:flex; flex-direction:column; gap:14px; align-items:center; }
+.final-screen .tally{ color: var(--dim); font-size:1rem; }
+.final-screen.win{ color: var(--ok); }
+.final-screen.lose{ color: var(--led); }
+
+.notice{ border-radius: 10px; padding: 12px 14px; color: var(--dim); font-size:.86rem; line-height:1.55; background: var(--casing-2); border: 1px dashed var(--edge); }
+.muted{ color: var(--dim); font-size:.88rem; line-height:1.6; margin:0; }
+.center{ text-align:center; }
+.link-back{ background:none; border:none; color: var(--dim); font-size:.88rem; padding:4px 0; text-align:left; align-self:flex-start; }
+.link-back:hover{ color: var(--ink); }
+.link-btn{ background:none; border:none; color: var(--hazard); text-decoration:underline; text-underline-offset: 3px; font-size:.86rem; padding:0; text-align:left; }
+.round-nav{ display:flex; gap:10px; justify-content:center; }
+
+/* ---- full-screen effects ---- */
+#alarm{
+  position: fixed; inset: 0; pointer-events:none; z-index: 20; opacity:0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(255,20,10,.55) 100%);
+  transition: opacity .3s;
+}
+body.critical #alarm{ opacity: 1; animation: alarm 1s ease-in-out infinite; }
+@keyframes alarm{ 0%,100%{ opacity:.35; } 15%{ opacity:1; } }
+#flash{ position: fixed; inset:0; pointer-events:none; z-index: 25; opacity:0; }
+#flash.boom{ animation: boom-flash 1.1s ease-out; }
+#flash.ok{ animation: ok-flash .8s ease-out; }
+@keyframes boom-flash{ 0%{ opacity:1; background:#fff; } 12%{ opacity:1; background:#ff8a3d; } 40%{ opacity:.7; background: var(--led); } 100%{ opacity:0; background: var(--led); } }
+@keyframes ok-flash{ 0%{ opacity:.55; background: var(--ok); } 100%{ opacity:0; background: var(--ok); } }
+body.quake main{ animation: quake .7s; }
+@keyframes quake{ 0%,100%{ transform:none; } 10%{ transform: translate(-10px,6px) rotate(-1deg); } 25%{ transform: translate(9px,-7px) rotate(1deg); } 40%{ transform: translate(-7px,4px); } 60%{ transform: translate(5px,-3px); } 80%{ transform: translate(-2px,2px); } }
+
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{ animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  body.critical #alarm{ opacity:.6; }
+}
+</style>
+
+<div id="alarm"></div>
+<div id="flash"></div>
+
+<div id="app">
+  <div class="tape"></div>
+  <div class="topbar">
+    <span class="title"><span class="led-dot"></span>해제 코드 60</span>
+    <span class="right">
+      <span class="sub" id="topbar-sub"></span>
+      <button class="icon-btn" id="btn-sound" aria-label="효과음 끄기" title="효과음 켜기/끄기"></button>
+    </span>
+  </div>
+
+  <main>
+
+    <!-- ===== ROLE ===== -->
+    <section class="view" id="view-role">
+      <div class="hero">
+        <div class="led-housing"><div class="seg blink-colon" id="hero-seg"></div></div>
+        <h1>해제 코드 <em>60</em></h1>
+        <div class="wires" aria-hidden="true">
+          <span style="background:#ff2a1f"></span><span style="background:#5aaeff"></span><span style="background:#f5b700"></span>
+        </div>
+        <p>단서는 각자의 폰에만 나뉘어 나와요. 말로만 단서를 맞춰서 60초 안에 호스트 화면에 해제 코드를 입력하세요.</p>
+        <div class="rules">
+          <div><b>2–8</b><span>호스트 포함 인원</span></div>
+          <div><b>60s</b><span>라운드 제한 시간</span></div>
+          <div><b>3/3</b><span>모두 해제해야 생존</span></div>
+        </div>
+      </div>
+      <div class="role-grid">
+        <button class="role-btn" id="btn-go-host">
+          <span class="tagline">HOST · 1번</span>
+          <span class="label">방 만들기</span>
+          <span class="desc">대기방을 열고 코드를 알려주세요. 호스트도 단서를 받고, 해제 코드 입력을 맡아요.</span>
+        </button>
+        <button class="role-btn" id="btn-go-player">
+          <span class="tagline">PLAYER · 2번~</span>
+          <span class="label">참가하기</span>
+          <span class="desc">호스트가 알려준 코드를 입력하면 대기방에 들어가요. 번호는 자동으로 배정돼요.</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ===== HOST: create ===== -->
+    <section class="view" id="view-host-setup" hidden>
+      <button class="link-back" data-back>← 처음으로</button>
+      <div class="plate">
+        <span class="eyebrow">Host setup</span>
+        <h2>방 만들기</h2>
+        <div class="field">
+          <label for="host-nickname-input">내 닉네임</label>
+          <input id="host-nickname-input" maxlength="12" placeholder="호스트" autocomplete="off">
+        </div>
+        <button class="btn primary" id="btn-host-create">대기방 열기</button>
+      </div>
+    </section>
+
+    <!-- ===== HOST: waiting room ===== -->
+    <section class="view" id="view-host-lobby" hidden>
+      <button class="link-back" data-back>← 방 닫고 처음으로</button>
+      <div class="plate code-plate">
+        <span class="eyebrow" id="host-code-label">팀원에게 알려줄 코드</span>
+        <div class="code" id="host-room-code">----</div>
+      </div>
+
+      <div class="plate" id="host-live-block">
+        <div class="lobby-head">
+          <h2>대기방</h2>
+          <span class="lobby-count"><b id="host-count">1</b> / 8</span>
+        </div>
+        <div class="roster" id="host-roster"></div>
+        <p class="muted" id="host-lobby-status"><span class="waiting-dots">실시간 연결 중</span></p>
+        <button class="btn ghost" id="btn-host-invite">초대 링크 복사</button>
+        <button class="link-btn" id="btn-host-to-manual">대기방에 팀원이 안 보이나요? 수동 모드로 하기</button>
+      </div>
+
+      <div class="plate" id="host-manual-block" hidden>
+        <h2>수동 모드</h2>
+        <p class="muted" id="host-manual-reason">각자 번호를 정해서 직접 입력하는 방식이에요. 호스트가 1번이고, 팀원에게 2번부터 번호를 하나씩 말로 정해주세요.</p>
+        <div class="field">
+          <label>전체 인원 (호스트 포함)</label>
+          <div class="stepper">
+            <button class="btn ghost" id="manual-minus" aria-label="인원 줄이기">−</button>
+            <span class="val" id="manual-n">4</span>
+            <button class="btn ghost" id="manual-plus" aria-label="인원 늘리기">+</button>
+          </div>
+        </div>
+        <button class="link-btn" id="btn-host-to-live">실시간 대기방으로 돌아가기</button>
+      </div>
+
+      <button class="btn go" id="btn-host-start" disabled>게임 시작</button>
+      <p class="muted center" id="host-start-hint">호스트 포함 2명 이상이면 시작할 수 있어요.</p>
+    </section>
+
+    <!-- ===== HOST: round ===== -->
+    <section class="view" id="view-host-round" hidden>
+      <div class="console">
+        <div class="round-pips" id="host-round-pips"></div>
+        <div class="round-label">ROUND <b id="host-round-num">1</b>/3 · 해제 <b id="host-pass-count">0</b>/3</div>
+        <div class="led-housing" id="host-timer"><div class="seg"></div></div>
+        <div class="digit-slots" id="host-digit-slots"></div>
+      </div>
+      <div class="keypad" id="host-keypad"></div>
+      <div class="btn-row">
+        <button class="btn ghost" id="btn-host-clear" style="flex:0 0 auto">지우기</button>
+        <button class="btn danger" id="btn-host-submit">해제 시도</button>
+      </div>
+      <div class="plate my-clues">
+        <div class="my-clues-head">
+          <h3>내 단서 · 1번</h3>
+          <button class="btn ghost" id="btn-host-toggle-clues" style="padding:8px 14px; font-size:.9rem">보기</button>
+        </div>
+        <p class="muted" id="host-clues-hint">다른 사람이 화면을 볼 수 있으니 확인할 때만 펼치세요.</p>
+        <div class="clue-list" id="host-clue-list" hidden></div>
+      </div>
+      <div class="chips" id="host-round-chips"></div>
+    </section>
+
+    <!-- ===== HOST: result ===== -->
+    <section class="view" id="view-host-result" hidden>
+      <div class="result-screen" id="host-result-screen">
+        <div class="stamp" id="host-result-title">해제 성공</div>
+        <div class="sub" id="host-result-sub"></div>
+        <div class="pw" id="host-result-pw"></div>
+      </div>
+      <button class="btn primary" id="btn-host-next">다음 라운드로</button>
+    </section>
+
+    <!-- ===== HOST: game over ===== -->
+    <section class="view" id="view-host-gameover" hidden>
+      <div class="final-screen" id="host-final-screen">
+        <div class="round-pips" id="host-final-pips"></div>
+        <div class="result-screen" style="padding:0"><div class="stamp" id="host-final-title">팀 전체 생존</div></div>
+        <div class="tally" id="host-final-tally"></div>
+      </div>
+      <button class="btn primary" id="btn-host-replay">같은 팀으로 대기방 돌아가기</button>
+      <button class="btn ghost" data-back>처음으로</button>
+    </section>
+
+    <!-- ===== PLAYER: join ===== -->
+    <section class="view" id="view-player-join" hidden>
+      <button class="link-back" data-back>← 처음으로</button>
+      <div class="plate">
+        <span class="eyebrow">Join team</span>
+        <h2>팀에 합류하기</h2>
+        <div class="field">
+          <label for="input-room-code">호스트가 알려준 코드</label>
+          <input class="code" id="input-room-code" maxlength="20" placeholder="7F2K" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="input-player-nickname">내 닉네임</label>
+          <input id="input-player-nickname" maxlength="12" placeholder="팀원들에게 보일 이름" autocomplete="off">
+        </div>
+        <div class="field" id="player-number-field" hidden>
+          <label for="input-player-number">내 번호 (수동 모드 · 호스트가 정해준 번호)</label>
+          <input id="input-player-number" type="number" min="2" max="8" placeholder="예: 2" autocomplete="off">
+        </div>
+        <button class="btn primary" id="btn-player-join">참가하기</button>
+        <p class="muted" id="player-join-error"></p>
+      </div>
+    </section>
+
+    <!-- ===== PLAYER: waiting room ===== -->
+    <section class="view" id="view-player-lobby" hidden>
+      <button class="link-back" data-back>← 나가기</button>
+      <div class="plate">
+        <div class="lobby-head">
+          <h2>대기방</h2>
+          <span class="lobby-count"><b id="player-count">0</b> / 8</span>
+        </div>
+        <div class="roster" id="player-roster"></div>
+        <p class="muted center" id="player-lobby-status"><span class="waiting-dots">연결 중</span></p>
+      </div>
+    </section>
+
+    <!-- ===== PLAYER: clues ===== -->
+    <section class="view" id="view-player-clue" hidden>
+      <div class="console">
+        <div class="round-pips" id="player-round-pips"></div>
+        <div class="round-label">ROUND <b id="player-round-num">1</b>/3 · 나는 <b id="player-my-num">-</b>번</div>
+        <div class="led-housing small" id="player-timer" hidden><div class="seg"></div></div>
+      </div>
+      <div class="clue-list" id="player-clue-list"></div>
+      <p class="muted center">이 단서는 나에게만 보여요. 팀원에게 말로 전달하세요.</p>
+      <div class="round-nav" id="player-round-nav" hidden>
+        <button class="btn ghost" id="btn-player-prev">◀ 이전 라운드</button>
+        <button class="btn ghost" id="btn-player-next">다음 라운드 ▶</button>
+      </div>
+    </section>
+
+    <!-- ===== PLAYER: result / final ===== -->
+    <section class="view" id="view-player-result" hidden>
+      <div class="result-screen" id="player-result-screen">
+        <div class="stamp" id="player-result-title">해제 성공</div>
+        <div class="sub" id="player-result-sub"></div>
+        <div class="pw" id="player-result-pw"></div>
+      </div>
+      <p class="muted center">호스트가 화면을 넘기면 자동으로 따라가요.</p>
+    </section>
+
+    <section class="view" id="view-player-over" hidden>
+      <div class="final-screen" id="player-final-screen">
+        <div class="round-pips" id="player-final-pips"></div>
+        <div class="result-screen" style="padding:0"><div class="stamp" id="player-final-title">팀 전체 생존</div></div>
+        <div class="tally" id="player-final-tally"></div>
+      </div>
+      <p class="muted center">호스트가 대기방으로 돌아가면 같이 이동해요.</p>
+    </section>
+
+  </main>
+</div>
+
+<script src="room-bridge.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var MAX_PLAYERS = 8;
+  var TOTAL_ROUNDS = 3;
+  var ROUND_MS = 60000;
+  var CRITICAL_MS = 10000;
+  var SYMBOLS = ['★','▲','●','◆','♣','♥','✦','■','☀','☂','☘','⬟'];
+  var WIRES = [
+    {name:'빨간', color:'#ff3b30'}, {name:'파란', color:'#4da6ff'}, {name:'노란', color:'#ffd60a'},
+    {name:'초록', color:'#2ed37a'}, {name:'흰', color:'#f2f2f2'}, {name:'보라', color:'#b388ff'},
+    {name:'주황', color:'#ff8a3d'}, {name:'분홍', color:'#ff6fae'}
+  ];
+  var HANJA = ['','一','二','三','四','五','六','七','八','九'];
+  var KIND_LABEL = {number:'NUMBER · 숫자', symbol:'SYMBOL · 기호', hint:'CALC · 계산', wire:'WIRE · 전선', logic:'LOGIC · 논리', dots:'PATTERN · 패턴', hanja:'CIPHER · 암호'};
+  var views = ['role','host-setup','host-lobby','host-round','host-result','host-gameover',
+               'player-join','player-lobby','player-clue','player-result','player-over'];
+
+  function $(id){ return document.getElementById(id); }
+  function showView(name){
+    views.forEach(function(v){ var el = $('view-'+v); if(el) el.hidden = (v !== name); });
+    if(name !== 'host-round' && name !== 'player-clue') setCritical(false);
+    window.scrollTo(0,0);
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  var toastTimer = null;
+  function toast(msg){
+    var old = document.querySelector('.toast'); if(old) old.remove();
+    var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+    document.body.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.remove(); }, 2600);
+  }
+  function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+  // =====================================================================
+  // SOUND — everything synthesized with Web Audio, no files.
+  // =====================================================================
+  var Sound = (function(){
+    var ctx = null, master = null, muted = false;
+    try{ muted = localStorage.getItem('d60-muted') === '1'; }catch(e){}
+
+    function ac(){
+      if(!ctx){
+        var C = window.AudioContext || window.webkitAudioContext;
+        if(!C) return null;
+        try{ ctx = new C(); }catch(e){ return null; }
+        master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      }
+      if(ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    function tone(freq, dur, o){
+      o = o || {};
+      if(muted) return;
+      var c = ac(); if(!c) return;
+      var t0 = c.currentTime + (o.delay || 0);
+      var osc = c.createOscillator(), g = c.createGain();
+      osc.type = o.type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      if(o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
+      var vol = o.vol == null ? 0.3 : o.vol;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.005));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(master);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }
+    function noise(dur, o){
+      o = o || {};
+      if(muted) return;
+      var c = ac(); if(!c) return;
+      var t0 = c.currentTime + (o.delay || 0);
+      var len = Math.floor(c.sampleRate * dur);
+      var buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      for(var i=0;i<len;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, o.decay || 2);
+      var src = c.createBufferSource(); src.buffer = buf;
+      var f = c.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(o.from || 3000, t0);
+      f.frequency.exponentialRampToValueAtTime(o.to || 100, t0 + dur);
+      var g = c.createGain(); g.gain.value = o.vol == null ? 0.8 : o.vol;
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t0);
+    }
+    // DTMF pairs so each keypad digit sounds like a real phone key.
+    var DTMF = {1:[697,1209],2:[697,1336],3:[697,1477],4:[770,1209],5:[770,1336],6:[770,1477],7:[852,1209],8:[852,1336],9:[852,1477],0:[941,1336]};
+
+    return {
+      unlock: function(){ ac(); },
+      isMuted: function(){ return muted; },
+      toggle: function(){
+        muted = !muted;
+        try{ localStorage.setItem('d60-muted', muted ? '1' : '0'); }catch(e){}
+        if(!muted) this.click();
+        return muted;
+      },
+      click: function(){ tone(1800, 0.035, {type:'square', vol:0.06}); tone(900, 0.05, {type:'triangle', vol:0.08}); },
+      key: function(n){ var p = DTMF[n] || DTMF[0]; tone(p[0], 0.11, {vol:0.12}); tone(p[1], 0.11, {vol:0.12}); },
+      tick: function(){ tone(1200, 0.03, {type:'square', vol:0.035}); },
+      // Gets higher and more insistent as the count drops from 10 to 1.
+      urgent: function(sec){
+        var f = 880 + (10 - sec) * 70;
+        tone(f, 0.12, {type:'square', vol:0.16});
+        if(sec <= 5) tone(f*1.5, 0.08, {type:'square', vol:0.12, delay:0.16});
+        if(sec <= 3){ tone(f, 0.08, {type:'square', vol:0.14, delay:0.32}); tone(f*1.5, 0.08, {type:'square', vol:0.12, delay:0.48}); }
+      },
+      wrong: function(){ tone(140, 0.32, {type:'sawtooth', vol:0.22}); tone(147, 0.32, {type:'square', vol:0.12}); },
+      success: function(){
+        [523, 659, 784, 1047].forEach(function(f, i){ tone(f, 0.22, {type:'triangle', vol:0.22, delay: i*0.08}); });
+        tone(2093, 0.4, {vol:0.06, delay:0.32});
+      },
+      boom: function(){
+        noise(2.2, {from: 2400, to: 60, vol: 1, decay: 1.6});
+        tone(90, 1.3, {to: 30, type:'sine', vol:0.7});
+        noise(0.25, {from: 8000, to: 1500, vol: 0.5, decay: 3});
+      },
+      start: function(){
+        tone(660, 0.12, {type:'square', vol:0.12});
+        tone(990, 0.18, {type:'square', vol:0.12, delay:0.15});
+        tone(70, 0.4, {type:'sine', vol:0.3, delay:0.15});
+      },
+      join: function(){ tone(784, 0.14, {type:'triangle', vol:0.18}); tone(1175, 0.22, {type:'triangle', vol:0.18, delay:0.1}); },
+      leave: function(){ tone(700, 0.14, {type:'triangle', vol:0.14}); tone(470, 0.2, {type:'triangle', vol:0.14, delay:0.1}); },
+      win: function(){
+        [523, 659, 784, 659, 784, 1047].forEach(function(f, i){ tone(f, i===5 ? 0.6 : 0.16, {type:'triangle', vol:0.22, delay: i*0.13}); });
+      },
+      lose: function(){
+        [392, 370, 349, 262].forEach(function(f, i){ tone(f, i===3 ? 0.8 : 0.28, {type:'sawtooth', vol:0.12, delay: i*0.3}); });
+      }
+    };
+  })();
+
+  var SPEAKER_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  var SPEAKER_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m16 9 6 6"/><path d="m22 9-6 6"/></svg>';
+  function renderSoundBtn(){
+    var m = Sound.isMuted();
+    $('btn-sound').innerHTML = m ? SPEAKER_OFF : SPEAKER_ON;
+    $('btn-sound').setAttribute('aria-label', m ? '효과음 켜기' : '효과음 끄기');
+    $('btn-sound').style.color = m ? 'var(--dim)' : 'var(--hazard)';
+  }
+  $('btn-sound').addEventListener('click', function(e){ e.stopPropagation(); Sound.toggle(); renderSoundBtn(); });
+  renderSoundBtn();
+  // Browsers only allow audio after a tap; every button also gets a mechanical click.
+  document.addEventListener('pointerdown', function(){ Sound.unlock(); }, true);
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('button');
+    if(b && !b.closest('#host-keypad') && b.id !== 'btn-sound' && !b.disabled) Sound.click();
+  }, true);
+
+  function flash(kind){
+    var f = $('flash');
+    f.className = ''; void f.offsetWidth; f.className = kind;
+    if(kind === 'boom'){
+      document.body.classList.remove('quake'); void document.body.offsetWidth;
+      document.body.classList.add('quake');
+      setTimeout(function(){ document.body.classList.remove('quake'); }, 800);
+    }
+  }
+
+  // =====================================================================
+  // 7-SEGMENT LED
+  // =====================================================================
+  var SEG_MAP = {'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','-':'g',' ':''};
+  function pts(a){ var s=[]; for(var i=0;i<a.length;i+=2) s.push(a[i]+','+a[i+1]); return s.join(' '); }
+  function hs(x1,x2,y){ return pts([x1,y, x1+5,y-5, x2-5,y-5, x2,y, x2-5,y+5, x1+5,y+5]); }
+  function vs(x,y1,y2){ return pts([x,y1, x+5,y1+5, x+5,y2-5, x,y2, x-5,y2-5, x-5,y1+5]); }
+  var SEG_GEOM = { a:hs(13,51,8), g:hs(13,51,55), d:hs(13,51,102), f:vs(8,13,50), b:vs(56,13,50), e:vs(8,60,97), c:vs(56,60,97) };
+  function segChar(ch){
+    if(ch === '.') return '<svg viewBox="0 0 14 110"><circle class="on" cx="7" cy="100" r="5.5"/></svg>';
+    if(ch === ':') return '<svg class="colon" viewBox="0 0 16 110"><circle class="on" cx="8" cy="36" r="5.5"/><circle class="on" cx="8" cy="76" r="5.5"/></svg>';
+    var on = SEG_MAP[ch] || '';
+    var html = '<svg viewBox="-4 0 72 110"><g transform="translate(6 0) skewX(-6)">';
+    'abcdefg'.split('').forEach(function(s){
+      html += '<polygon class="' + (on.indexOf(s) >= 0 ? 'on' : 'off') + '" points="' + SEG_GEOM[s] + '"/>';
+    });
+    return html + '</g></svg>';
+  }
+  function setSeg(el, str){
+    if(el.getAttribute('data-v') === str) return;
+    el.setAttribute('data-v', str);
+    el.innerHTML = str.split('').map(segChar).join('');
+  }
+  setSeg($('hero-seg'), '01:00');
+
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+  function setCritical(on){ document.body.classList.toggle('critical', !!on); }
+
+  // Drives an LED timer: MM:SS normally, SS.t with heartbeat, alarm and rising beeps in the last 10 s.
+  var lastSec = null;
+  function setTimer(housing, remainMs, opts){
+    opts = opts || {};
+    var seg = housing.querySelector('.seg');
+    var remain = Math.max(0, remainMs);
+    var critical = remain <= CRITICAL_MS && remain > 0;
+    if(critical){
+      setSeg(seg, pad2(Math.floor(remain/1000)) + '.' + Math.floor((remain % 1000)/100));
+    } else {
+      var s = Math.ceil(remain/1000);
+      setSeg(seg, pad2(Math.floor(s/60)) + ':' + pad2(s % 60));
+    }
+    housing.classList.toggle('critical', critical);
+    setCritical(critical);
+
+    var sec = Math.ceil(remain/1000);
+    if(sec !== lastSec){
+      var first = lastSec === null;
+      lastSec = sec;
+      if(first || sec <= 0) return;
+      if(sec <= 10){
+        Sound.urgent(sec);
+        housing.classList.remove('pulse','shake'); void housing.offsetWidth;
+        housing.classList.add(sec <= 5 ? 'shake' : 'pulse');
+        if(sec <= 5) housing.classList.add('pulse');
+        vibrate(sec <= 3 ? [80,60,80] : 60);
+      } else if(opts.ticks){
+        Sound.tick();
+      }
+    }
+  }
+  function resetTimerState(){ lastSec = null; setCritical(false); }
+
+  // ---- Korean particles for numbers (받침 유무) ----
+  function hasBatchim(n){
+    n = Math.abs(n);
+    if(n === 0) return true;
+    if(n % 10 === 0) return true;
+    return [1,3,6,7,8].indexOf(n % 10) >= 0;
+  }
+  function eul(n){ return n + (hasBatchim(n) ? '을' : '를'); }
+  function iga(n){ return n + (hasBatchim(n) ? '이' : '가'); }
+
+  // ---- deterministic PRNG: same seed + round => same puzzle on every device ----
+  function hashCode(str){
+    var h = 5381;
+    for(var i=0;i<str.length;i++){ h = ((h<<5)+h) + str.charCodeAt(i); h|=0; }
+    return h>>>0;
+  }
+  function mulberry32(seed){
+    var a = seed >>> 0;
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(arr, rng){
+    var a = arr.slice();
+    for(var i=a.length-1;i>0;i--){
+      var j = Math.floor(rng()*(i+1));
+      var t=a[i]; a[i]=a[j]; a[j]=t;
+    }
+    return a;
+  }
+  function pickWeighted(weights, rng){
+    var total = 0, k;
+    for(k in weights) total += weights[k];
+    var r = rng()*total;
+    for(k in weights){ r -= weights[k]; if(r < 0) return k; }
+    return k;
+  }
+  function randomBase(){
+    var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    var s='';
+    for(var i=0;i<4;i++) s += chars[Math.floor(Math.random()*chars.length)];
+    return s;
+  }
+
+  // ---- clue builders ----
+  function arithHint(digit, pos, rng){
+    var styles = [];
+    styles.push(function(){
+      var k = 1+Math.floor(rng()*9);
+      return pos + ' 숫자에 ' + eul(k) + ' 더하면 ' + iga(digit+k) + ' 됩니다.';
+    });
+    if(digit>0){
+      styles.push(function(){
+        var k = 1+Math.floor(rng()*digit);
+        return pos + ' 숫자에서 ' + eul(k) + ' 빼면 ' + iga(digit-k) + ' 됩니다.';
+      });
+    }
+    styles.push(function(){ return pos + ' 숫자의 두 배는 ' + (digit*2) + '입니다.'; });
+    if(digit>0){
+      styles.push(function(){ return pos + ' 숫자를 세 번 더하면 ' + (digit*3) + '입니다.'; });
+    }
+    styles.push(function(){
+      var lo=digit, hi=digit, parity = digit%2;
+      function unique(lo,hi){
+        var count=0;
+        for(var n=lo;n<=hi;n++) if(n%2===parity) count++;
+        return count===1;
+      }
+      for(var step=0; step<6; step++){
+        if(rng()<0.5){ if(lo>0 && unique(lo-1,hi)) lo--; }
+        else if(hi<9 && unique(lo,hi+1)) hi++;
+      }
+      return pos + ' 숫자는 ' + (parity===0?'짝수':'홀수') + '이며 ' + lo + '~' + hi + ' 사이입니다.';
+    });
+    return styles[Math.floor(rng()*styles.length)]();
+  }
+
+  var DIRECT_WEIGHTS = [
+    null,
+    {number:3, symbol:2, wire:2, hint:1, dots:1.5, hanja:1},
+    {number:1, symbol:2, wire:2, hint:2, dots:1.5, hanja:1.5},
+    {number:0.5, symbol:2, wire:2, hint:3, dots:1, hanja:2}
+  ];
+  var LOGIC_COUNT = [0, 0, 1, 2];
+  var DECOY_COUNT = [0, 0, 1, 2];
+
+  function buildRound(length, roundIndex, rng){
+    var password = [];
+    for(var i=0;i<length;i++) password.push(Math.floor(rng()*10));
+    var posLabel = function(i){ return (i+1) + '번째'; };
+
+    var order = shuffle(password.map(function(_, i){ return i; }), rng);
+    var logicCount = Math.min(LOGIC_COUNT[roundIndex] || 0, length - 2);
+    var logicPos = order.slice(0, logicCount);
+    var directPos = order.slice(logicCount);
+
+    var symPool = shuffle(SYMBOLS, rng), symIdx = 0;
+    var wirePool = shuffle(WIRES, rng), wireIdx = 0;
+    var cards = [];
+
+    directPos.forEach(function(i){
+      var d = password[i], p = posLabel(i);
+      var kind = pickWeighted(DIRECT_WEIGHTS[roundIndex] || DIRECT_WEIGHTS[3], rng);
+      if(kind === 'hanja' && d === 0) kind = 'dots';
+      if(kind === 'dots' && d === 0) kind = 'number';
+      if(kind === 'number'){
+        cards.push({kind:'number', text: p + ' 숫자는 ' + d + '입니다.'});
+      } else if(kind === 'symbol'){
+        var sym = symPool[symIdx++ % symPool.length];
+        cards.push({kind:'symbol', text: p + ' 자리의 기호는 ' + sym + ' 입니다.'});
+        cards.push({kind:'symbol', text: '기호 ' + sym + ' 는 숫자 ' + eul(d) + ' 뜻합니다.'});
+      } else if(kind === 'wire'){
+        var w = wirePool[wireIdx++ % wirePool.length];
+        cards.push({kind:'wire', wire:w.color, text: p + ' 자리에는 ' + w.name + ' 전선이 연결돼 있어요.'});
+        cards.push({kind:'wire', wire:w.color, text: w.name + ' 전선을 자르려면 숫자 ' + eul(d) + ' 입력해야 해요.'});
+      } else if(kind === 'hint'){
+        cards.push({kind:'hint', text: arithHint(d, p, rng)});
+      } else if(kind === 'dots'){
+        var cells = [];
+        for(var c=0;c<9;c++) cells.push(c < d);
+        cards.push({kind:'dots', dots: shuffle(cells, rng), text: p + ' 숫자 = 불이 켜진 칸의 개수'});
+      } else if(kind === 'hanja'){
+        cards.push({kind:'hanja', big: HANJA[d], text: p + ' 숫자는 한자로 이렇게 씁니다.'});
+      }
+    });
+
+    logicPos.forEach(function(i){
+      var j = directPos[Math.floor(rng()*directPos.length)];
+      var di = password[i], dj = password[j];
+      var pi = posLabel(i), pj = posLabel(j);
+      if(rng() < 0.5){
+        cards.push({kind:'logic', text: pi + ' 숫자와 ' + pj + ' 숫자를 더하면 ' + (di+dj) + '입니다.'});
+      } else if(di === dj){
+        cards.push({kind:'logic', text: pi + ' 숫자는 ' + pj + ' 숫자와 같습니다.'});
+      } else {
+        cards.push({kind:'logic', text: pi + ' 숫자는 ' + pj + ' 숫자보다 ' + Math.abs(di - dj) + (di > dj ? ' 큽니다.' : ' 작습니다.')});
+      }
+    });
+
+    // Decoys: meanings for symbols / wires that no position uses.
+    var decoys = DECOY_COUNT[roundIndex] || 0;
+    for(var k=0; k<decoys; k++){
+      var fake = Math.floor(rng()*10);
+      if(rng() < 0.5 && symIdx < symPool.length){
+        var fs = symPool[symIdx++];
+        cards.push({kind:'symbol', text: '기호 ' + fs + ' 는 숫자 ' + eul(fake) + ' 뜻합니다.'});
+      } else if(wireIdx < wirePool.length){
+        var fw = wirePool[wireIdx++];
+        cards.push({kind:'wire', wire:fw.color, text: fw.name + ' 전선을 자르려면 숫자 ' + eul(fake) + ' 입력해야 해요.'});
+      }
+    }
+    return {password: password, cards: cards};
+  }
+
+  function dealCards(cards, n, rng){
+    var deck = shuffle(cards, rng);
+    while(deck.length < n) deck.push(deck[Math.floor(rng()*deck.length)]);
+    deck = shuffle(deck, rng);
+    var hands = [];
+    for(var i=0;i<n;i++) hands.push([]);
+    deck.forEach(function(card, idx){ hands[idx % n].push(card); });
+    return hands;
+  }
+
+  function generateRound(seed, roundIndex, n){
+    var length = 3 + roundIndex; // 4, 5, 6 digits
+    var rng = mulberry32(hashCode(seed + ':' + roundIndex));
+    var built = buildRound(length, roundIndex, rng);
+    return { password: built.password, length: length, hands: dealCards(built.cards, n, rng) };
+  }
+
+  function renderClues(el, cards){
+    if(!cards || cards.length===0){
+      el.innerHTML = '<div class="notice center">이번 라운드엔 단서가 없어요. 팀원 단서를 같이 풀어주세요.</div>';
+      return;
+    }
+    el.innerHTML = cards.map(function(c){
+      var extra = '';
+      if(c.kind === 'wire') extra = '<div class="wire-line"><span class="clip"></span><span class="wire" style="background:' + c.wire + '"></span><span class="clip"></span></div>';
+      if(c.kind === 'dots') extra = '<div class="dot-grid">' + c.dots.map(function(on){ return '<span' + (on?' class="on"':'') + '></span>'; }).join('') + '</div>';
+      if(c.kind === 'hanja') extra = '<div class="big">' + c.big + '</div>';
+      return '<div class="clue-card ' + c.kind + '"><span class="kind">' + KIND_LABEL[c.kind] + '</span>' +
+        '<span class="text">' + escapeHtml(c.text) + '</span>' + extra + '</div>';
+    }).join('');
+  }
+
+  function renderPips(el, history, current){
+    var html = '';
+    for(var i=1;i<=TOTAL_ROUNDS;i++){
+      var cls = 'pip', h = history[i-1];
+      if(h === true) cls += ' pass';
+      else if(h === false) cls += ' fail';
+      else if(i === current) cls += ' current';
+      html += '<span class="' + cls + '"></span>';
+    }
+    el.innerHTML = html;
+  }
+
+  function renderRoster(el, entries, emptySlots){
+    var html = entries.map(function(e){
+      var cls = 'row' + (e.host ? ' host' : '') + (e.me ? ' me' : '');
+      var tags = '';
+      if(e.host) tags += '<span class="tag host">호스트</span>';
+      if(e.me) tags += '<span class="tag me">나</span>';
+      return '<div class="' + cls + '"><span class="num">' + (e.num || '·') + '</span>' +
+        '<span class="name">' + escapeHtml(e.name) + '</span>' + tags + '<span class="live"></span></div>';
+    }).join('');
+    for(var i=0;i<(emptySlots||0);i++){
+      html += '<div class="row empty"><span class="num">?</span><span class="name waiting-dots">기다리는 중</span></div>';
+    }
+    el.innerHTML = html;
+  }
+
+  function showResult(prefix, success, pw, roundIndex){
+    var screen = $(prefix + '-result-screen');
+    screen.classList.remove('pass','fail');
+    screen.classList.add(success ? 'pass' : 'fail');
+    var stamp = $(prefix + '-result-title');
+    stamp.textContent = success ? '해제 성공' : '폭발';
+    stamp.style.animation = 'none'; void stamp.offsetWidth; stamp.style.animation = '';
+    $(prefix + '-result-sub').textContent = 'ROUND ' + (roundIndex || '') + (success ? ' · 시간 안에 코드를 맞혔어요' : ' · 시간이 다 됐어요');
+    $(prefix + '-result-pw').textContent = pw || '';
+    flash(success ? 'ok' : 'boom');
+    if(success) Sound.success(); else Sound.boom();
+    vibrate(success ? [60,40,60] : [400,80,200]);
+  }
+  function showFinal(prefix, passCount, hist){
+    var win = passCount >= TOTAL_ROUNDS;
+    var fs = $(prefix + '-final-screen');
+    fs.classList.remove('win','lose');
+    fs.classList.add(win ? 'win' : 'lose');
+    renderPips($(prefix + '-final-pips'), hist || [], 0);
+    $(prefix + '-final-title').textContent = win ? '팀 전체 생존' : '전멸';
+    $(prefix + '-final-tally').textContent = win ? TOTAL_ROUNDS + '라운드 모두 해제 성공' : 'ROUND ' + (passCount + 1) + '에서 폭발 · ' + passCount + '라운드 해제';
+    if(win){ Sound.win(); flash('ok'); } else Sound.lose();
+  }
+
+  // ---- room (live waiting room & sync; needs signed-in viewers) ----
+  var room = null;
+  var roomUnsubs = [];
+
+  async function leaveRoom(){
+    roomUnsubs.forEach(function(u){ try{ u(); }catch(e){} });
+    roomUnsubs = [];
+    if(room){ try{ await room.leave(); }catch(e){} room = null; }
+  }
+  async function joinRoom(name, presence, onPeers){
+    await leaveRoom();
+    var api = null;
+    try{ if(window.claude && window.claude.use) api = await window.claude.use('room'); }catch(e){}
+    if(!api) return null;
+    try{
+      var r = await api.join('defuse-' + name);
+      await r.presence(presence);
+      room = r;
+      roomUnsubs.push(r.onPeers(onPeers, function(){}));
+      return r;
+    }catch(e){ return null; }
+  }
+  function myPeerId(){
+    if(!room) return null;
+    var me = room.peers().filter(function(p){ return p.sameTab; })[0];
+    return me ? me.peer : null;
+  }
+  function cleanName(v, fallback){
+    var s = (typeof v === 'string') ? v.trim().slice(0, 16) : '';
+    return s || fallback;
+  }
+
+  function goHome(){
+    clearInterval(H.tick); clearInterval(P.tick);
+    H.active = false;
+    resetTimerState();
+    leaveRoom();
+    $('topbar-sub').textContent = '';
+    showView('role');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function(b){
+    b.addEventListener('click', goHome);
+  });
+  $('btn-go-host').addEventListener('click', function(){ showView('host-setup'); });
+  $('btn-go-player').addEventListener('click', function(){ showView('player-join'); });
+  $('btn-host-invite').addEventListener('click', function(){
+    var url = location.origin + location.pathname + '#r=' + H.base.toUpperCase();
+    if(!navigator.clipboard){ toast(url); return; }
+    navigator.clipboard.writeText(url).then(function(){ toast('초대 링크를 복사했어요'); }, function(){ toast(url); });
+  });
+  var invited = location.hash.match(/r=([A-Za-z0-9]{1,16})$/);
+  if(invited) setTimeout(function(){
+    $('input-room-code').value = invited[1].toUpperCase();
+    showView('player-join');
+    $('input-player-nickname').focus();
+  }, 0);
+
+  // =====================================================================
+  // HOST
+  // =====================================================================
+  var H = {
+    base:'', nickname:'', mode:'live', manualN:4, connected:false,
+    order:[], names:{}, assign:{},
+    seed:'', n:0, phase:'lobby', roundIndex:0, passCount:0, history:[],
+    active:false, deadline:0, length:0, password:[], hands:[], inputDigits:[], tick:null,
+    showClues:false
+  };
+
+  $('btn-host-create').addEventListener('click', hostCreate);
+  async function hostCreate(){
+    H.nickname = cleanName($('host-nickname-input').value, '호스트');
+    H.base = randomBase();
+    H.order = []; H.names = {}; H.assign = {};
+    H.phase = 'lobby'; H.connected = false;
+    H.mode = 'live';
+    showView('host-lobby');
+    renderHostLobby();
+    var r = await joinRoom(H.base, {role:'host', name:H.nickname}, onHostPeers);
+    if(!r){
+      setHostMode('manual', '지금은 실시간 대기방에 연결할 수 없어요. 인터넷을 확인하고 방을 다시 열거나, 수동 모드로 진행해요: 호스트가 1번이고, 팀원에게 2번부터 번호를 하나씩 말로 정해주세요.');
+      $('btn-host-to-live').hidden = true;
+    } else {
+      H.connected = true;
+      $('btn-host-to-live').hidden = false;
+      hostPublish();
+      renderHostLobby();
+    }
+  }
+
+  function setHostMode(mode, reason){
+    H.mode = mode;
+    if(reason) $('host-manual-reason').textContent = reason;
+    renderHostLobby();
+  }
+  $('btn-host-to-manual').addEventListener('click', function(){
+    setHostMode('manual', '각자 번호를 정해서 직접 입력하는 방식이에요. 호스트가 1번이고, 팀원에게 2번부터 번호를 하나씩 말로 정해주세요. 팀원은 위 코드(숫자 포함)를 입력해야 해요.');
+  });
+  $('btn-host-to-live').addEventListener('click', function(){ setHostMode('live'); });
+  $('manual-minus').addEventListener('click', function(){ H.manualN = Math.max(2, H.manualN-1); renderHostLobby(); });
+  $('manual-plus').addEventListener('click', function(){ H.manualN = Math.min(MAX_PLAYERS, H.manualN+1); renderHostLobby(); });
+
+  function hostCode(){
+    return (H.mode === 'manual' ? H.base + '-' + H.manualN : H.base).toUpperCase();
+  }
+
+  function onHostPeers(){
+    if(!room) return;
+    var players = room.peers().filter(function(p){
+      return !p.sameTab && p.presence && p.presence.role === 'player';
+    });
+    var present = {};
+    players.forEach(function(p){
+      present[p.peer] = true;
+      H.names[p.peer] = cleanName(p.presence.name, '플레이어');
+    });
+
+    if(H.phase === 'lobby'){
+      var before = H.order.slice();
+      H.order = H.order.filter(function(id){ return present[id]; });
+      players.forEach(function(p){
+        if(H.order.indexOf(p.peer) < 0 && H.order.length < MAX_PLAYERS-1) H.order.push(p.peer);
+      });
+      var joined = H.order.filter(function(id){ return before.indexOf(id) < 0; });
+      var left = before.filter(function(id){ return H.order.indexOf(id) < 0; });
+      if(joined.length){ toast('👋 ' + H.names[joined[0]] + ' 님이 들어왔어요'); Sound.join(); }
+      else if(left.length){ toast((H.names[left[0]] || '플레이어') + ' 님이 나갔어요'); Sound.leave(); }
+      H.assign = {};
+      H.order.forEach(function(id, idx){ H.assign[id] = idx + 2; });
+      hostPublish();
+      renderHostLobby();
+    } else {
+      // Mid-game: someone who reloaded comes back with a new peer id. Hand their number back by nickname.
+      var changed = false;
+      Object.keys(H.assign).forEach(function(oldId){
+        if(present[oldId]) return;
+        var num = H.assign[oldId], name = H.names[oldId];
+        var heir = players.filter(function(p){ return !H.assign[p.peer] && H.names[p.peer] === name; })[0];
+        if(heir){ delete H.assign[oldId]; H.assign[heir.peer] = num; changed = true; }
+      });
+      if(changed) hostPublish();
+      renderHostRoundChips();
+    }
+  }
+
+  function hostLobbyEntries(){
+    var entries = [{num:1, name:H.nickname, host:true, me:true}];
+    H.order.forEach(function(id){ entries.push({num:H.assign[id], name:H.names[id] || '플레이어'}); });
+    return entries;
+  }
+
+  function renderHostLobby(){
+    var manual = H.mode === 'manual';
+    $('host-room-code').textContent = hostCode();
+    $('host-code-label').textContent = manual ? '팀원에게 알려줄 코드 · 수동 모드' : '팀원에게 알려줄 코드';
+    $('topbar-sub').textContent = hostCode() + ' · ' + H.nickname;
+    $('host-live-block').hidden = manual;
+    $('host-manual-block').hidden = !manual;
+    $('manual-n').textContent = H.manualN;
+
+    var total;
+    if(manual){
+      total = H.manualN;
+      $('host-start-hint').textContent = '호스트 포함 ' + total + '명으로 시작해요. 모두 코드와 자기 번호를 입력했는지 확인하세요.';
+    } else {
+      var entries = hostLobbyEntries();
+      total = entries.length;
+      renderRoster($('host-roster'), entries, total < 2 ? 1 : 0);
+      $('host-count').textContent = total;
+      if(!H.connected) $('host-lobby-status').innerHTML = '<span class="waiting-dots">실시간 연결 중</span>';
+      else if(total < 2) $('host-lobby-status').innerHTML = '<span class="waiting-dots">팀원이 코드를 입력하길 기다리는 중</span>';
+      else $('host-lobby-status').textContent = '모두 들어왔으면 게임을 시작하세요. 번호는 들어온 순서대로 정해져요.';
+      $('host-start-hint').textContent = total < 2 ? '호스트 포함 2명 이상이면 시작할 수 있어요.' : '호스트 포함 ' + total + '명으로 시작해요.';
+    }
+    $('btn-host-start').disabled = total < 2;
+  }
+
+  function hostPublish(){
+    if(!room) return;
+    var g = {
+      phase: H.phase, seed: H.seed, n: H.n, round: H.roundIndex,
+      deadline: H.deadline, pass: H.passCount, hist: H.history.slice(),
+      assign: H.assign, host: H.nickname
+    };
+    if(H.phase === 'result' || H.phase === 'over') g.pw = H.password.join('');
+    room.presence({role:'host', name:H.nickname, g:g}).catch(function(){});
+  }
+
+  $('btn-host-start').addEventListener('click', hostStartGame);
+  function hostStartGame(){
+    if(H.mode === 'manual'){
+      H.n = H.manualN;
+      H.seed = H.base + '-' + H.manualN;
+    } else {
+      H.n = 1 + H.order.length;
+      H.seed = H.base + '.' + randomBase();
+    }
+    if(H.n < 2) return;
+    H.roundIndex = 0;
+    H.passCount = 0;
+    H.history = [];
+    hostStartRound();
+  }
+
+  function hostStartRound(){
+    H.roundIndex++;
+    var g = generateRound(H.seed, H.roundIndex, H.n);
+    H.password = g.password;
+    H.length = g.length;
+    H.hands = g.hands;
+    H.deadline = Date.now() + ROUND_MS;
+    H.active = true;
+    H.inputDigits = [];
+    H.phase = 'playing';
+    H.showClues = false;
+    hostPublish();
+    renderHostRoundUI();
+    resetTimerState();
+    Sound.start();
+    startHostTick();
+    showView('host-round');
+  }
+
+  function renderHostRoundUI(){
+    $('host-round-num').textContent = H.roundIndex;
+    $('host-pass-count').textContent = H.passCount;
+    renderPips($('host-round-pips'), H.history, H.roundIndex);
+
+    var slotsEl = $('host-digit-slots');
+    slotsEl.innerHTML = '';
+    for(var i=0;i<H.length;i++){
+      var s = document.createElement('div');
+      s.className = 'slot'; s.id = 'host-slot-'+i;
+      slotsEl.appendChild(s);
+    }
+    renderHostInput();
+
+    var kp = $('host-keypad');
+    kp.innerHTML = '';
+    for(var n=1;n<=9;n++) kp.appendChild(makeKey(n));
+    kp.appendChild(makeWideKey('지움', 'back'));
+    kp.appendChild(makeKey(0));
+    kp.appendChild(makeWideKey('전체삭제', 'clear'));
+
+    renderClues($('host-clue-list'), H.hands[0]);
+    applyHostClueToggle();
+    renderHostRoundChips();
+  }
+
+  function renderHostRoundChips(){
+    var nameByNum = {1: H.nickname};
+    Object.keys(H.assign).forEach(function(id){ nameByNum[H.assign[id]] = H.names[id]; });
+    $('host-round-chips').innerHTML = H.hands.map(function(cards, idx){
+      var num = idx+1;
+      var label = num + '번' + (H.mode==='live' && nameByNum[num] ? ' ' + escapeHtml(nameByNum[num]) : '');
+      return '<span class="chip"><span class="pip"></span>' + label + ' · 단서 ' + cards.length + '개</span>';
+    }).join('');
+  }
+
+  $('btn-host-toggle-clues').addEventListener('click', function(){ H.showClues = !H.showClues; applyHostClueToggle(); });
+  function applyHostClueToggle(){
+    $('host-clue-list').hidden = !H.showClues;
+    $('host-clues-hint').hidden = H.showClues;
+    $('btn-host-toggle-clues').textContent = H.showClues ? '숨기기' : '보기';
+  }
+
+  function makeKey(n){
+    var b = document.createElement('button');
+    b.textContent = String(n);
+    b.addEventListener('click', function(){
+      Sound.key(n);
+      if(!H.active || H.inputDigits.length >= H.length) return;
+      H.inputDigits.push(n);
+      renderHostInput();
+    });
+    return b;
+  }
+  function makeWideKey(label, action){
+    var b = document.createElement('button');
+    b.className = 'wide';
+    b.textContent = label;
+    b.addEventListener('click', function(){
+      Sound.click();
+      if(action==='back') H.inputDigits.pop();
+      if(action==='clear') H.inputDigits = [];
+      renderHostInput();
+    });
+    return b;
+  }
+  function renderHostInput(){
+    for(var i=0;i<H.length;i++){
+      var slot = $('host-slot-'+i);
+      if(!slot) continue;
+      var v = H.inputDigits[i];
+      slot.textContent = (v===undefined) ? '' : String(v);
+      slot.classList.toggle('filled', v!==undefined);
+    }
+  }
+
+  // Physical keyboard works on the host screen too.
+  document.addEventListener('keydown', function(e){
+    if($('view-host-round').hidden || !H.active) return;
+    if(e.target && e.target.tagName === 'INPUT') return;
+    if(/^[0-9]$/.test(e.key)){
+      var n = parseInt(e.key, 10);
+      Sound.key(n);
+      if(H.inputDigits.length < H.length){ H.inputDigits.push(n); renderHostInput(); }
+    } else if(e.key === 'Backspace'){ H.inputDigits.pop(); renderHostInput(); Sound.click(); }
+    else if(e.key === 'Enter'){ $('btn-host-submit').click(); }
+  });
+
+  function startHostTick(){
+    clearInterval(H.tick);
+    var fn = function(){
+      var remain = H.deadline - Date.now();
+      setTimer($('host-timer'), remain, {ticks:true});
+      if(remain <= 0 && H.active) hostFinishRound(false);
+    };
+    fn();
+    H.tick = setInterval(fn, 50);
+  }
+
+  $('btn-host-submit').addEventListener('click', function(){
+    if(!H.active) return;
+    if(H.inputDigits.length !== H.length){ shakeSlots(); Sound.wrong(); return; }
+    if(H.inputDigits.join('') === H.password.join('')){
+      hostFinishRound(true);
+    } else {
+      shakeSlots();
+      Sound.wrong();
+      vibrate(200);
+      setTimeout(function(){ H.inputDigits = []; renderHostInput(); }, 300);
+    }
+  });
+  $('btn-host-clear').addEventListener('click', function(){ H.inputDigits = []; renderHostInput(); });
+  function shakeSlots(){
+    var el = $('host-digit-slots');
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  }
+
+  function hostFinishRound(success){
+    H.active = false;
+    clearInterval(H.tick);
+    resetTimerState();
+    if(success) H.passCount++;
+    H.history.push(success);
+    H.phase = 'result';
+    hostPublish();
+    showView('host-result');
+    showResult('host', success, H.password.join(''), H.roundIndex);
+    $('btn-host-next').textContent = (!success || H.roundIndex >= TOTAL_ROUNDS) ? '최종 결과 보기' : '다음 라운드로';
+  }
+
+  $('btn-host-next').addEventListener('click', function(){
+    // One failed round ends the game: the team must defuse all three.
+    if(H.history[H.history.length-1] === false || H.roundIndex >= TOTAL_ROUNDS){
+      H.phase = 'over';
+      hostPublish();
+      showView('host-gameover');
+      showFinal('host', H.passCount, H.history);
+    } else {
+      hostStartRound();
+    }
+  });
+
+  $('btn-host-replay').addEventListener('click', function(){
+    H.phase = 'lobby';
+    H.roundIndex = 0; H.history = []; H.passCount = 0;
+    if(H.mode === 'manual') H.base = randomBase();
+    if(room){
+      var present = {};
+      room.peers().forEach(function(p){ present[p.peer] = true; });
+      H.order = Object.keys(H.assign).filter(function(id){ return present[id]; })
+        .sort(function(a,b){ return H.assign[a] - H.assign[b]; });
+      room.peers().forEach(function(p){
+        if(!p.sameTab && p.presence && p.presence.role === 'player' && H.order.indexOf(p.peer) < 0 && H.order.length < MAX_PLAYERS-1) H.order.push(p.peer);
+      });
+      H.assign = {};
+      H.order.forEach(function(id, idx){ H.assign[id] = idx + 2; });
+    }
+    hostPublish();
+    renderHostLobby();
+    showView('host-lobby');
+  });
+
+  // =====================================================================
+  // PLAYER
+  // =====================================================================
+  var P = {
+    mode:'live', base:'', n:0, myNumber:0, nickname:'', roundIndex:1,
+    lastKey:'', phaseKey:'', g:null, tick:null
+  };
+
+  $('input-room-code').addEventListener('input', function(){
+    $('player-number-field').hidden = !/-/.test(this.value);
+  });
+
+  $('btn-player-join').addEventListener('click', playerJoin);
+  async function playerJoin(){
+    var raw = $('input-room-code').value.trim().toLowerCase();
+    var m = raw.match(/^([a-z0-9]{1,16})(?:-([0-9]{1,2}))?$/);
+    var err = $('player-join-error');
+    err.textContent = '';
+    if(!m){ err.textContent = '코드 형식이 올바르지 않아요. 예: 7F2K'; Sound.wrong(); return; }
+    P.base = m[1];
+    P.nickname = cleanName($('input-player-nickname').value, '');
+    if(!P.nickname){ err.textContent = '닉네임을 입력해주세요.'; Sound.wrong(); return; }
+
+    if(m[2]){
+      var n = parseInt(m[2], 10);
+      if(n < 2 || n > MAX_PLAYERS){ err.textContent = '코드의 인원수가 올바르지 않아요.'; return; }
+      var num = parseInt($('input-player-number').value, 10);
+      if(!num || num < 2 || num > n){ err.textContent = '내 번호를 2~' + n + ' 사이로 입력해주세요. 1번은 호스트예요.'; return; }
+      P.mode = 'manual'; P.n = n; P.myNumber = num; P.roundIndex = 1;
+      $('topbar-sub').textContent = (P.base + '-' + n).toUpperCase() + ' · ' + P.nickname;
+      renderManualClue();
+      showView('player-clue');
+      Sound.join();
+      return;
+    }
+
+    P.mode = 'live'; P.g = null; P.lastKey = ''; P.phaseKey = '';
+    knownPlayers = null;
+    $('topbar-sub').textContent = P.base.toUpperCase() + ' · ' + P.nickname;
+    $('player-lobby-status').innerHTML = '<span class="waiting-dots">대기방에 연결 중</span>';
+    renderRoster($('player-roster'), [{num:'', name:P.nickname, me:true}], 0);
+    $('player-count').textContent = '1';
+    showView('player-lobby');
+    $('btn-player-join').disabled = true;
+    var r = await joinRoom(P.base, {role:'player', name:P.nickname}, onPlayerPeers);
+    $('btn-player-join').disabled = false;
+    if(!r){
+      showView('player-join');
+      err.textContent = '실시간 대기방에 연결하지 못했어요. 인터넷을 확인하고 다시 누르거나, 호스트에게 수동 모드 코드(예: 7F2K-4)와 내 번호를 받아서 입력해주세요.';
+      $('player-number-field').hidden = false;
+      return;
+    }
+    Sound.join();
+    setTimeout(function(){ if(room === r && !findHost()) onPlayerPeers(); }, 4000);
+  }
+
+  function findHost(){
+    if(!room) return null;
+    return room.peers().filter(function(p){ return p.presence && p.presence.role === 'host'; })[0] || null;
+  }
+  function readGame(host){
+    var g = host && host.presence && host.presence.g;
+    if(!g || typeof g !== 'object') return null;
+    var n = parseInt(g.n, 10), round = parseInt(g.round, 10);
+    return {
+      phase: ['lobby','playing','result','over'].indexOf(g.phase) >= 0 ? g.phase : 'lobby',
+      seed: typeof g.seed === 'string' ? g.seed.slice(0, 64) : '',
+      n: (n >= 2 && n <= MAX_PLAYERS) ? n : 0,
+      round: (round >= 1 && round <= TOTAL_ROUNDS) ? round : 0,
+      deadline: typeof g.deadline === 'number' ? g.deadline : 0,
+      pass: parseInt(g.pass, 10) || 0,
+      hist: Array.isArray(g.hist) ? g.hist.slice(0, TOTAL_ROUNDS).map(function(v){ return v === true; }) : [],
+      assign: (g.assign && typeof g.assign === 'object') ? g.assign : {},
+      pw: typeof g.pw === 'string' ? g.pw.replace(/[^0-9]/g,'').slice(0, 8) : ''
+    };
+  }
+
+  var knownPlayers = null;
+  function onPlayerPeers(){
+    if(!room || P.mode !== 'live') return;
+    var host = findHost();
+    var g = readGame(host);
+    var me = myPeerId();
+    P.g = g;
+
+    var players = room.peers().filter(function(p){ return p.presence && p.presence.role === 'player'; });
+    var ids = players.map(function(p){ return p.peer; });
+    if(knownPlayers && (!g || g.phase === 'lobby')){
+      var newcomer = players.filter(function(p){ return !p.sameTab && knownPlayers.indexOf(p.peer) < 0; })[0];
+      if(newcomer){ toast('👋 ' + cleanName(newcomer.presence.name,'플레이어') + ' 님이 들어왔어요'); Sound.join(); }
+    }
+    knownPlayers = ids;
+
+    if(!host){
+      renderPlayerLobby(null, players, me);
+      $('player-lobby-status').innerHTML = '<span class="waiting-dots">호스트를 기다리는 중</span><br>코드가 맞는지 확인해주세요.';
+      showView('player-lobby');
+      return;
+    }
+    if(!g || g.phase === 'lobby' || !g.n || !g.seed){
+      P.phaseKey = 'lobby';
+      renderPlayerLobby(host, players, me);
+      showView('player-lobby');
+      return;
+    }
+
+    var myNum = parseInt(g.assign[me], 10);
+    if(!(myNum >= 2 && myNum <= g.n)){
+      renderPlayerLobby(host, players, me);
+      $('player-lobby-status').textContent = '게임이 이미 진행 중이에요. 다음 판부터 참가할 수 있어요.';
+      showView('player-lobby');
+      return;
+    }
+    P.myNumber = myNum;
+
+    var phaseKey = g.seed + ':' + g.round + ':' + g.phase;
+    var phaseChanged = phaseKey !== P.phaseKey;
+    P.phaseKey = phaseKey;
+
+    if(g.phase === 'playing'){
+      var key = g.seed + ':' + g.round + ':' + myNum + ':' + g.n;
+      if(key !== P.lastKey){
+        P.lastKey = key;
+        var round = generateRound(g.seed, g.round, g.n);
+        renderClues($('player-clue-list'), round.hands[myNum-1]);
+      }
+      $('player-round-num').textContent = g.round;
+      $('player-my-num').textContent = myNum;
+      renderPips($('player-round-pips'), g.hist, g.round);
+      $('player-round-nav').hidden = true;
+      $('player-timer').hidden = false;
+      if(phaseChanged){
+        resetTimerState();
+        Sound.start();
+        vibrate(150);
+      }
+      startPlayerTick();
+      showView('player-clue');
+    } else if(g.phase === 'result'){
+      clearInterval(P.tick);
+      resetTimerState();
+      if(phaseChanged){
+        showView('player-result');
+        showResult('player', g.hist[g.hist.length-1] === true, g.pw, g.round);
+      }
+    } else if(g.phase === 'over'){
+      clearInterval(P.tick);
+      resetTimerState();
+      if(phaseChanged){
+        showView('player-over');
+        showFinal('player', g.pass, g.hist);
+      }
+    }
+  }
+
+  function renderPlayerLobby(host, players, me){
+    var g = P.g;
+    var assign = (g && g.assign) || {};
+    var entries = [];
+    if(host) entries.push({num:1, name: cleanName(host.presence.name, '호스트'), host:true});
+    var listed = players.map(function(p){
+      var num = parseInt(assign[p.peer], 10);
+      return {num: (num >= 2 && num <= MAX_PLAYERS) ? num : '', name: cleanName(p.presence.name, '플레이어'), me: p.peer === me};
+    }).sort(function(a,b){ return (a.num||99) - (b.num||99); });
+    entries = entries.concat(listed);
+    renderRoster($('player-roster'), entries, 0);
+    $('player-count').textContent = entries.length;
+    var mine = listed.filter(function(e){ return e.me; })[0];
+    if(host){
+      $('player-lobby-status').innerHTML = mine && mine.num
+        ? '나는 <b>' + mine.num + '번</b>이에요. <span class="waiting-dots">호스트가 시작하길 기다리는 중</span>'
+        : '<span class="waiting-dots">번호를 배정받는 중</span>';
+    }
+  }
+
+  function startPlayerTick(){
+    clearInterval(P.tick);
+    var fn = function(){
+      if(!P.g || P.g.phase !== 'playing'){ clearInterval(P.tick); resetTimerState(); return; }
+      setTimer($('player-timer'), P.g.deadline - Date.now());
+    };
+    fn();
+    P.tick = setInterval(fn, 50);
+  }
+
+  function renderManualClue(){
+    var g = generateRound(P.base + '-' + P.n, P.roundIndex, P.n);
+    renderClues($('player-clue-list'), g.hands[P.myNumber-1]);
+    $('player-round-num').textContent = P.roundIndex;
+    $('player-my-num').textContent = P.myNumber;
+    renderPips($('player-round-pips'), [], P.roundIndex);
+    $('player-timer').hidden = true;
+    $('player-round-nav').hidden = false;
+    $('btn-player-prev').disabled = P.roundIndex <= 1;
+    $('btn-player-next').disabled = P.roundIndex >= TOTAL_ROUNDS;
+  }
+  $('btn-player-prev').addEventListener('click', function(){
+    if(P.roundIndex > 1){ P.roundIndex--; renderManualClue(); }
+  });
+  $('btn-player-next').addEventListener('click', function(){
+    if(P.roundIndex < TOTAL_ROUNDS){ P.roundIndex++; renderManualClue(); }
+  });
+
+})();
+</script>
+
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "appId": "com.hangangfishing.app",
+  "appName": "한강 낚시왕",
+  "webDir": "www",
+  "backgroundColor": "#5fb6f0",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#5fb6f0"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "LIGHT"
+    }
+  }
+}
