@@ -20,9 +20,11 @@ export class Hud {
     });
   }
 
-  setCoins(n: number, animate = true): void {
+  /** pop: 촤라락 + 통통 튐 / quiet: 촤라락만 (알바 수익) / instant: 바로 표시 */
+  setCoins(n: number, mode: 'pop' | 'quiet' | 'instant' = 'pop'): void {
     this.targetCoins = n;
-    if (!animate) {
+    if (mode === 'quiet') return;
+    if (mode === 'instant') {
       this.shownCoins = n;
       this.coinEl.textContent = format(n);
       return;
