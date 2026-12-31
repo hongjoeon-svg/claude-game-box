@@ -1,0 +1,6 @@
+# iOS 앱 폴더의 깨진 심볼릭 링크 때문에 GitHub Pages 빌드가 실패해서 제외한다.
+exclude:
+  - daily-brain/ios
+  - daily-brain/ios/
+  - node_modules/
+  - vendor/
