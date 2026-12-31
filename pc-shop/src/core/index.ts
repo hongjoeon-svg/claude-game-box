@@ -24,3 +24,6 @@ export * from './visit';
 export * from './session';
 export * from './inventory';
 export * from './day';
+export * from './repair';
+export * from './shop';
+export * from './storage';

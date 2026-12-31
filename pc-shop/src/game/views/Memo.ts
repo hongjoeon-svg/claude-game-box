@@ -1,6 +1,6 @@
 // 의뢰서 메모(위쪽) + 실시간 수치 띠(조립대 아래)
 import Phaser from 'phaser';
-import { formatWon, type Catalog, type CustomerRequest } from '../../core';
+import { SYMPTOM_LABEL, formatWon, type Catalog, type CustomerRequest } from '../../core';
 import type { Visit } from '../../core';
 import { COLOR } from '../config';
 import { customerImage } from '../assets';
@@ -18,7 +18,7 @@ export class Memo {
 
     const face = customerImage(scene, x + 30, y + 58, arch.icon, 54);
     const title = text(scene, x + 62, y + 9, arch.name, { size: 13, bold: true });
-    const budgetStr = arch.budgetMode === 'unlimited' ? '예산 상관없음' : `${req.quantity > 1 ? `${req.quantity}대 · 대당 ` : '예산 '}${formatWon(req.budget)}`;
+    const budgetStr = arch.budgetMode === 'unlimited' ? '예산 상관없음' : req.repair ? `수리비 ~${formatWon(req.budget)}` : `${req.quantity > 1 ? `${req.quantity}대 · 대당 ` : '예산 '}${formatWon(req.budget)}`;
     const budget = text(scene, x + w - 10, y + 10, budgetStr, { size: 12, bold: true, color: COLOR.accentDark }).setOrigin(1, 0);
     items.push(face, title, budget);
 
@@ -35,6 +35,7 @@ export class Memo {
     for (const [k, v] of Object.entries(req.prefs)) if (v) addPill(PREF_LABEL[k], 0xffd9e6);
     if (req.locked) addPill('🔒 GPU·파워만 교체', 0xe3e0da);
     if (req.quote) addPill('📋 견적서 지참', 0xd9ecff);
+    if (req.repair) for (const sy of req.repair.symptoms) addPill('🔧 ' + SYMPTOM_LABEL[sy], 0xffd6c9);
 
     this.h = Math.max(64, py - y + 26);
     const g = scene.add.graphics();

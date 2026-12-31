@@ -8,10 +8,13 @@ import { generateRequest } from './request';
 import type { SaleResult } from './satisfaction';
 import type { Part } from './types';
 import { Visit } from './visit';
-import { newParts } from './economy';
+import {
+  MAX_SHOP_LEVEL, appealOf, decorDef, levelDef, starBonusFor, upgradeDef, type UpgradeId,
+} from './shop';
 import { createRng } from './rng';
 import {
-  addStock, mergeInto, quickOrderPrice, starterInventory, stockOf, takeStock, type Inventory,
+  QUICK_ORDER_MARKUP, QUICK_ORDER_MARKUP_PARTNER, addStock, mergeInto, quickOrderPrice, starterInventory, stockOf, takeStock,
+  type Inventory,
 } from './inventory';
 import {
   CLOSE_TIME, LAST_CALL, OPEN_TIME, TIME_COST, dailyDeal, rentFor, unlocksBetween, wholesalePrice,
@@ -19,6 +22,17 @@ import {
 } from './day';
 
 export const STARTING_MONEY = 1_000_000;
+/** 입소문 시작값 (별 4개 = 보통) */
+export const BUZZ_START = 4;
+
+/** 입소문 → 손님 도착 간격 배율 (별 5 → 0.8배, 별 3 → 1.3배) */
+export function buzzArrivalMul(buzz: number): number {
+  return Math.max(0.8, Math.min(1.4, 1 + (4 - buzz) * 0.25));
+}
+
+export function buzzLabel(buzz: number): string {
+  return buzz >= 4.6 ? '자자함' : buzz >= 4.2 ? '좋음' : buzz >= 3.6 ? '보통' : '나쁨';
+}
 
 export interface SaleRecord {
   archetypeId: string;
@@ -64,8 +78,20 @@ export interface SessionState {
   /** 오늘 밤 이미 도매 주문을 넣었는지 */
   orderedTonight: boolean;
   shopLevel: number;
+  /** 산 장비 */
+  upgrades: UpgradeId[];
+  /** 산 꾸미기 아이템 */
+  ownedDecor: string[];
+  /** 가게에 놓은 꾸미기 아이템 (칸 수 제한) */
+  placedDecor: string[];
+  /** 입소문: 최근 손님 별점의 이동 평균 (손님이 오는 간격에 영향) */
+  buzz: number;
+  /** 이미 본 튜토리얼 */
+  tutorial: string[];
   today: DayStats;
 }
+
+export type BuyResult = { ok: true } | { ok: false; reason: 'money' | 'rep' | 'owned' | 'max' | 'phase' | 'slots' | 'locked' | 'unknown' };
 
 export interface DaySummary {
   day: number;
@@ -83,6 +109,7 @@ export interface DaySummary {
   repAfter: number;
   unlocks: Unlocks;
   moneyAfter: number;
+  buzz: number;
   sales: SaleRecord[];
 }
 
@@ -113,6 +140,11 @@ export function newSessionState(cat: Catalog, init?: Partial<SessionState>): Ses
     pending: starterInventory(cat),
     orderedTonight: false,
     shopLevel: 1,
+    upgrades: [],
+    ownedDecor: [],
+    placedDecor: [],
+    buzz: BUZZ_START,
+    tutorial: [],
     today: emptyStats(init?.reputation ?? 0),
     ...init,
   };
@@ -121,13 +153,35 @@ export function newSessionState(cat: Catalog, init?: Partial<SessionState>): Ses
 export class ShopSession {
   state: SessionState;
   readonly entitlements: Entitlements;
+  /** 상태가 바뀔 때마다 호출 (자동 저장용) */
+  onChange?: () => void;
 
   constructor(private readonly cat: Catalog, init?: Partial<SessionState>, entitlements?: Entitlements) {
     this.state = newSessionState(cat, init);
     this.entitlements = entitlements ?? createEntitlements('paid');
   }
 
+  private changed() {
+    this.onChange?.();
+  }
+
   // ───────── 조회 ─────────
+
+  has(u: UpgradeId): boolean {
+    return this.state.upgrades.includes(u);
+  }
+
+  get level() {
+    return levelDef(this.state.shopLevel);
+  }
+
+  get appeal(): number {
+    return appealOf(this.state.placedDecor);
+  }
+
+  get starBonus(): number {
+    return starBonusFor(this.appeal);
+  }
 
   stock(id: string): number {
     return stockOf(this.state.inventory, id);
@@ -143,11 +197,14 @@ export class ShopSession {
   }
 
   unitWholesale(p: Part): number {
-    return wholesalePrice(p, this.deal);
+    const base = wholesalePrice(p, this.deal);
+    return this.has('wholesale_vip') ? Math.round((base * 0.95) / 100) * 100 : base;
   }
 
+  /** 임대료 + 매일 나가는 비용(알바비 등) */
   get rent(): number {
-    return rentFor(this.state.shopLevel);
+    const daily = this.state.upgrades.reduce((s, id) => s + (upgradeDef(id)?.daily ?? 0), 0);
+    return rentFor(this.state.shopLevel) + daily;
   }
 
   canAcceptCustomer(): boolean {
@@ -168,6 +225,7 @@ export class ShopSession {
     mergeInto(s.inventory, delivered);
     s.pending = {};
     s.today = emptyStats(s.reputation);
+    this.changed();
     return { day: s.day, delivered, deal: this.deal };
   }
 
@@ -178,7 +236,7 @@ export class ShopSession {
     if (s.phase === 'open') {
       const [lo, hi] = TIME_COST.arrivalGap;
       // 첫 손님은 개점 직후
-      const gap = s.today.served === 0 ? 5 : createRng(seed * 31 + 7).int(lo, hi);
+      const gap = s.today.served === 0 ? 5 : Math.round(createRng(seed * 31 + 7).int(lo, hi) * this.level.arrivalMul * buzzArrivalMul(s.buzz));
       s.minute = Math.min(CLOSE_TIME, s.minute + gap + TIME_COST.talk);
     }
     const request = generateRequest(this.cat, {
@@ -186,12 +244,20 @@ export class ShopSession {
       reputation: s.reputation,
       archetypeId,
       entitlements: this.entitlements,
+      clueBonus: this.has('diag_kit') ? 0.3 : 0,
     });
     return new Visit(this.cat, request, {
       reputation: s.reputation,
       entitlements: this.entitlements,
       stock: (id) => this.stock(id),
+      starBonus: this.starBonus,
+      repairTestMinutes: this.has('diag_kit') ? 5 : undefined,
     });
+  }
+
+  /** 수리 진단 등에 쓴 시간 */
+  spendTime(min: number): void {
+    this.tick(min);
   }
 
   private tick(min: number) {
@@ -200,13 +266,14 @@ export class ShopSession {
 
   /** 전원 테스트에 쓴 시간 */
   recordPowerOn(ok: boolean): void {
-    this.tick(TIME_COST.powerOn + (ok ? 0 : TIME_COST.bootFailExtra));
+    if (this.has('test_bench')) this.tick(5);
+    else this.tick(TIME_COST.powerOn + (ok ? 0 : TIME_COST.bootFailExtra));
     if (!ok) this.state.today.bootFails++;
   }
 
   /** 퀵 주문: 비싸지만 바로 들어옴 */
   quickOrderCost(p: Part, qty: number): number {
-    return quickOrderPrice(p, qty);
+    return quickOrderPrice(p, qty, this.has('quick_partner') ? QUICK_ORDER_MARKUP_PARTNER : QUICK_ORDER_MARKUP);
   }
 
   quickOrder(p: Part, qty: number): boolean {
@@ -215,7 +282,8 @@ export class ShopSession {
     this.state.money -= price;
     addStock(this.state.inventory, p.id, qty);
     this.state.today.quickExtra += price - p.cost * qty;
-    this.tick(TIME_COST.quickOrder);
+    this.tick(this.has('quick_partner') ? 10 : TIME_COST.quickOrder);
+    this.changed();
     return true;
   }
 
@@ -231,7 +299,7 @@ export class ShopSession {
       t.starsSum += result.stars;
       if (visit) {
         const qty = visit.request.quantity;
-        for (const p of newParts(visit.build, visit.request)) {
+        for (const p of visit.newParts()) {
           // 조립 단계에서 재고를 확인하므로 정상적으로는 항상 성공
           takeStock(s.inventory, p.id, Math.min(qty, this.stock(p.id)));
           addStock(t.soldParts, p.id, qty);
@@ -249,7 +317,11 @@ export class ShopSession {
       profit: result.outcome === 'sold' ? result.profit : 0,
     });
     s.reputation = Math.max(0, s.reputation + result.repDelta);
-    this.tick(TIME_COST.saleWrapUp);
+    // 판매 못 하면 별 1개로 소문남
+    const heard = result.outcome === 'sold' ? result.stars : 1;
+    s.buzz = Math.round((s.buzz * 0.8 + heard * 0.2) * 100) / 100;
+    this.tick(this.has('assistant') ? 10 : TIME_COST.saleWrapUp);
+    this.changed();
     return { money: s.money, reputation: s.reputation };
   }
 
@@ -260,6 +332,15 @@ export class ShopSession {
     s.today.served++;
     s.today.sales.push({ archetypeId: visit.request.archetypeId, outcome: 'declined', stars: 0, revenue: 0, profit: 0 });
     this.tick(5);
+    this.changed();
+  }
+
+  /** 튜토리얼을 처음 보는 거면 true (본 것으로 기록) */
+  markTutorial(id: string): boolean {
+    if (this.state.tutorial.includes(id)) return false;
+    this.state.tutorial.push(id);
+    this.changed();
+    return true;
   }
 
   /** 하위 호환 (2단계 API) */
@@ -276,6 +357,7 @@ export class ShopSession {
     const rent = this.rent;
     s.money -= rent;
     const grossProfit = t.revenue - t.cogs;
+    this.changed();
     return {
       day: s.day,
       revenue: t.revenue,
@@ -292,6 +374,7 @@ export class ShopSession {
       repAfter: s.reputation,
       unlocks: unlocksBetween(this.cat, t.repStart, s.reputation),
       moneyAfter: s.money,
+      buzz: s.buzz,
       sales: t.sales,
     };
   }
@@ -322,6 +405,75 @@ export class ShopSession {
     s.money -= total;
     for (const [id, n] of lines) addStock(s.pending, id, n);
     s.orderedTonight = true;
+    this.changed();
     return { ok: true, total };
   }
+
+  // ───────── 가게 관리 (마감 후) ─────────
+
+  private canBuy(cost: number, minRep = 0): BuyResult | null {
+    if (this.state.phase !== 'closed' || this.state.day === 0) return { ok: false, reason: 'phase' };
+    if (this.state.reputation < minRep) return { ok: false, reason: 'rep' };
+    if (this.state.money < cost) return { ok: false, reason: 'money' };
+    return null;
+  }
+
+  /** 다음 규모로 확장 */
+  buyExpansion(): BuyResult {
+    if (this.state.shopLevel >= MAX_SHOP_LEVEL) return { ok: false, reason: 'max' };
+    const next = levelDef(this.state.shopLevel + 1);
+    const no = this.canBuy(next.cost, next.minRep);
+    if (no) return no;
+    this.state.money -= next.cost;
+    this.state.shopLevel++;
+    this.changed();
+    return { ok: true };
+  }
+
+  buyUpgrade(id: UpgradeId): BuyResult {
+    const u = upgradeDef(id);
+    if (!u) return { ok: false, reason: 'unknown' };
+    if (this.has(id)) return { ok: false, reason: 'owned' };
+    const no = this.canBuy(u.cost, u.minRep);
+    if (no) return no;
+    this.state.money -= u.cost;
+    this.state.upgrades.push(id);
+    this.changed();
+    return { ok: true };
+  }
+
+  decorAvailable(id: string): boolean {
+    const d = decorDef(id);
+    return !!d && (!d.pack || this.entitlements.has(d.pack));
+  }
+
+  /** 꾸미기 아이템 구매 (빈 칸이 있으면 바로 배치) */
+  buyDecor(id: string): BuyResult {
+    const d = decorDef(id);
+    if (!d) return { ok: false, reason: 'unknown' };
+    if (!this.decorAvailable(id)) return { ok: false, reason: 'locked' };
+    if (this.state.ownedDecor.includes(id)) return { ok: false, reason: 'owned' };
+    const no = this.canBuy(d.cost, d.minRep ?? 0);
+    if (no) return no;
+    this.state.money -= d.cost;
+    this.state.ownedDecor.push(id);
+    if (this.state.placedDecor.length < this.level.decorSlots) this.state.placedDecor.push(id);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** 놓기 ↔ 치우기 */
+  toggleDecor(id: string): BuyResult {
+    const s = this.state;
+    if (!s.ownedDecor.includes(id)) return { ok: false, reason: 'unknown' };
+    const i = s.placedDecor.indexOf(id);
+    if (i >= 0) s.placedDecor.splice(i, 1);
+    else {
+      if (s.placedDecor.length >= this.level.decorSlots) return { ok: false, reason: 'slots' };
+      s.placedDecor.push(id);
+    }
+    this.changed();
+    return { ok: true };
+  }
+
 }

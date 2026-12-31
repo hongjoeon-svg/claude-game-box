@@ -12,6 +12,7 @@ import { solveCheapest, type SolveResult } from './solver';
 import { ASSEMBLY_FEE, ceilTo, priceUnit } from './economy';
 import { checkBuild, powerDraw } from './compat';
 import { fill, formatStorage, formatWon, josa } from './text';
+import { generateRepairRequest } from './repair';
 
 /** 평판 → 난이도 0~1 */
 export function difficultyFor(reputation: number): number {
@@ -35,6 +36,8 @@ export interface GenerateOptions {
   reputation: number;
   archetypeId?: string;
   entitlements?: Entitlements;
+  /** 수리 육안 점검 단서 확률 보너스 (진단 키트) */
+  clueBonus?: number;
 }
 
 export function generateRequest(cat: Catalog, opts: GenerateOptions): CustomerRequest {
@@ -45,6 +48,10 @@ export function generateRequest(cat: Catalog, opts: GenerateOptions): CustomerRe
 
   const filter = unlockedFilter(opts.reputation, opts.entitlements);
   const level = Math.max(0, Math.min(1, difficultyFor(opts.reputation) + rng.range(-0.15, 0.15)));
+
+  if (arch.special === 'repair') {
+    return generateRepairRequest(cat, { arch, rng, filter, level, reputation: opts.reputation, seed: opts.seed, clueBonus: opts.clueBonus });
+  }
 
   let targets = rollTargets(arch, level, rng);
   const prefs = rollPrefs(arch, rng);

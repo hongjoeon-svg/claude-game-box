@@ -4,6 +4,7 @@ import { ceilTo, formatWon, type Catalog, type SaleResult, type Visit } from '..
 import { COLOR, H, W } from '../config';
 import { customerImage } from '../assets';
 import { Button, bubble, dimmer, roundRect, text } from '../ui';
+import { sfx } from '../audio';
 
 const HAGGLE_LINES = ['{price}에 안 될까요?', '에이~ {price}! 콜?', '현금으로 할 테니 {price} 어때요?', '{price}면 바로 살게요'];
 
@@ -61,8 +62,8 @@ export class PriceSheet {
       b.add(text(s, 24, y, label, { size: 13, color: COLOR.sub }));
       b.add(text(s, W - 24, y, value, { size: 13, bold: true, color }).setOrigin(1, 0));
     };
-    row(top + 22, '부품 원가 (도매가)', formatWon(v.unitCost));
-    row(top + 44, '적정가 (시장가 + 조립비)', formatWon(v.fairPrice));
+    row(top + 22, v.isRepair ? '새로 넣은 부품 원가' : '부품 원가 (도매가)', formatWon(v.unitCost));
+    row(top + 44, v.isRepair ? '적정 수리비 (진단·공임 포함)' : '적정가 (시장가 + 조립비)', formatWon(v.fairPrice));
     const arch = this.cat.archetypesById.get(v.request.archetypeId)!;
     row(top + 66, '손님 예산', arch.budgetMode === 'unlimited' ? '상관없음' : `${formatWon(v.request.budget)}${v.request.budgetFlex > 0 ? ` (+${Math.round(v.request.budgetFlex * 100)}% 까지 참음)` : ''}`, COLOR.accentDark);
 
@@ -80,7 +81,7 @@ export class PriceSheet {
       b.add(new Button(s, 20 + bw / 2 + i * (bw + 8), top + 220, { w: bw, h: 40, label, fill: 0xece6da, color: COLOR.ink, size: 14 }, () => this.setPrice(this.price + d)));
     });
     const half = (W - 48) / 2;
-    b.add(new Button(s, 20 + half / 2, top + 268, { w: half, h: 36, label: '적정가로', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(v.fairPrice)));
+    b.add(new Button(s, 20 + half / 2, top + 268, { w: half, h: 36, label: v.isRepair ? '적정 수리비로' : '적정가로', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(v.fairPrice)));
     b.add(new Button(s, W - 20 - half / 2, top + 268, { w: half, h: 36, label: '예산에 딱 맞추기', fill: 0xe3ecff, color: COLOR.accentDark, size: 13 }, () => this.setPrice(Math.floor(v.request.budget / 10000) * 10000)));
     this.warnText = text(s, W / 2, top + 292, '', { size: 11, color: COLOR.bad, align: 'center' }).setOrigin(0.5, 0);
     b.add(this.warnText);
@@ -109,6 +110,7 @@ export class PriceSheet {
   showCounter(price: number, round: number, onAnswer: (accept: boolean) => void) {
     const s = this.scene;
     this.say(HAGGLE_LINES[round % HAGGLE_LINES.length].replace('{price}', formatWon(price)));
+    sfx('pop');
     const layer = s.add.container(0, 0);
     const g = s.add.graphics();
     roundRect(g, 0, this.top + 200, W, 260, 0, 0xffffff);
@@ -141,7 +143,7 @@ export function showResult(
   scene.tweens.add({ targets: emoji, y: emoji.y - 8, yoyo: true, repeat: -1, duration: 600, ease: 'Sine.InOut' });
 
   const title = {
-    sold: '판매 완료!', boot_fail: '부팅 실패', refused_price: '너무 비싸요', refused_perf: '성능이 부족해요',
+    sold: visit.isRepair ? '수리 완료!' : '판매 완료!', boot_fail: '부팅 실패', refused_price: '너무 비싸요', refused_perf: '성능이 부족해요',
     refused_unhappy: '구매 거절', invalid_locked: '거래 실패',
   }[r.outcome];
   root.add(text(scene, W / 2, safeTop + 204, title, { size: 22, bold: true, color: sold ? 0xffffff : 0xffb0a8 }).setOrigin(0.5, 0));
@@ -157,9 +159,23 @@ export function showResult(
     if (fill > 0) {
       scene.time.delayedCall(300 + i * 160, () => {
         st.setText('★').setColor(fill >= 1 ? '#f2b705' : '#f7dc8c');
+        sfx('star');
         scene.tweens.add({ targets: st, scale: { from: 1.5, to: 1 }, duration: 200, ease: 'Back.Out' });
       });
     }
+  }
+
+  // 별 4.5개 이상이면 꽃가루
+  if (sold && r.stars >= 4.5) {
+    scene.time.delayedCall(300 + Math.ceil(r.stars) * 160, () => {
+      const p = scene.add.particles(W / 2, safeTop + 40, 'fx_confetti', {
+        speedX: { min: -160, max: 160 }, speedY: { min: -60, max: 140 }, gravityY: 260, lifespan: 1800,
+        rotate: { min: 0, max: 360 }, scale: { min: 0.5, max: 1 }, quantity: 40, emitting: false,
+        tint: [0xf2b705, 0x3a6ee8, 0xf28b6e, 0x8ccf8a, 0xb39ddb],
+      });
+      root.add(p);
+      p.explode(46);
+    });
   }
 
   if (r.stars > 0) root.add(text(scene, W / 2, starY + 42, `${r.stars}점`, { size: 12, color: 0xcfc8bb }).setOrigin(0.5, 0));

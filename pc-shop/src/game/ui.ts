@@ -1,6 +1,7 @@
 // 공통 UI 위젯 (도형 기반 플레이스홀더)
 import Phaser from 'phaser';
 import { COLOR, FONT, ZOOM, css } from './config';
+import { haptic, sfx, type SfxKey } from './audio';
 
 export interface TextOpts {
   size?: number;
@@ -45,6 +46,8 @@ export interface ButtonOpts {
   color?: number;
   size?: number;
   radius?: number;
+  /** 탭 소리 (null 이면 무음) */
+  sfx?: SfxKey | null;
 }
 
 /** 탭하면 살짝 눌리는 버튼. 컨테이너 원점 = 버튼 중앙 */
@@ -52,7 +55,7 @@ export class Button extends Phaser.GameObjects.Container {
   private bg: Phaser.GameObjects.Graphics;
   private label: Phaser.GameObjects.Text;
   private enabled = true;
-  private o: Required<ButtonOpts>;
+  private o: Required<Omit<ButtonOpts, 'sfx'>> & Pick<ButtonOpts, 'sfx'>;
 
   constructor(scene: Phaser.Scene, x: number, y: number, opts: ButtonOpts, onTap: () => void) {
     super(scene, x, y);
@@ -66,8 +69,10 @@ export class Button extends Phaser.GameObjects.Container {
     this.on('pointerdown', () => { if (this.enabled) this.setScale(0.95); });
     this.on('pointerout', () => this.setScale(1));
     this.on('pointerup', () => {
-      if (!this.enabled) return;
+      if (!this.enabled) { sfx('error'); return; }
       this.setScale(1);
+      if (this.o.sfx !== null) sfx(this.o.sfx ?? 'tap');
+      haptic('light');
       onTap();
     });
     scene.add.existing(this);

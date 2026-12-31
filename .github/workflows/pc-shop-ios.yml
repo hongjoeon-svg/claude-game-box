@@ -1,0 +1,27 @@
+# 용산 조립왕: iOS 프로젝트가 컴파일되는지 확인 (서명 없이 시뮬레이터용 빌드)
+name: pc-shop iOS build
+on:
+  push:
+    paths: ['pc-shop/**', '.github/workflows/pc-shop-ios.yml']
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: pc-shop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pc-shop/package-lock.json
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run ios:sync
+      - name: xcodebuild (simulator, no signing)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40

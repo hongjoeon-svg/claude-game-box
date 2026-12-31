@@ -199,8 +199,33 @@ export interface Archetype {
   /** 취향 등장 확률 (0~1). 1이면 항상 */
   prefs: { white?: number; rgb?: number; small?: number; quiet?: number };
   haggle: { rounds: number; discount: [number, number] };
-  special?: 'quote' | 'upgrade';
+  special?: 'quote' | 'upgrade' | 'repair';
+  /** 수리 손님: 고장 개수 [최소, 최대] */
+  repair?: { faults: [number, number] };
   lines: ArchetypeLines;
+}
+
+// ── 수리 의뢰 ───────────────────────────────────────────────
+
+/** dead = 부품 고장(교체해야 함), dust = 먼지·써멀 굳음(청소로 해결) */
+export type FaultKind = 'dead' | 'dust';
+export type Symptom = 'no_power' | 'no_display' | 'no_boot' | 'shutdown';
+
+export interface Fault {
+  category: Category;
+  kind: FaultKind;
+  /** 고장 난 손님 부품 id */
+  partId: string;
+  symptom: Symptom;
+}
+
+export interface RepairInfo {
+  /** 숨겨진 정답 (화면에 보여주면 안 됨) */
+  faults: Fault[];
+  /** 손님이 말하는 증상 (첫 번째 고장 기준) */
+  symptoms: Symptom[];
+  /** 육안 점검 시 보이는 것들 (단서 + 엉뚱한 것) */
+  observations: string[];
 }
 
 export interface QuoteInfo {
@@ -225,6 +250,7 @@ export interface CustomerRequest {
   /** 바꿀 수 없는 카테고리 */
   locked?: Category[];
   quote?: QuoteInfo;
+  repair?: RepairInfo;
   lines: string[];
   /** 이 요청을 만족하는 최소 견적가 (시장가 기준, 조립비 포함) — 밸런스/힌트용 */
   referenceCost: number;
@@ -237,7 +263,9 @@ export type BootFail = 'no_post' | 'wont_fit' | 'no_power' | 'thermal_shutdown' 
 export type IssueCode =
   | 'MISSING_PART' | 'SOCKET_MISMATCH' | 'COOLER_SOCKET' | 'RAM_TYPE' | 'RAM_SLOTS'
   | 'FORM_FACTOR' | 'GPU_TOO_LONG' | 'COOLER_TOO_TALL' | 'RADIATOR'
-  | 'PSU_INSUFFICIENT' | 'PSU_TIGHT' | 'THERMAL' | 'THERMAL_CASE' | 'NO_BOOT_DEVICE';
+  | 'PSU_INSUFFICIENT' | 'PSU_TIGHT' | 'THERMAL' | 'THERMAL_CASE' | 'NO_BOOT_DEVICE'
+  /** 수리 의뢰: 아직 고치지 못한 고장 */
+  | 'FAULT';
 
 export interface CompatIssue {
   code: IssueCode;

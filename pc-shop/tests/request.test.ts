@@ -36,7 +36,9 @@ describe('요청 생성', () => {
           const sol = solveFor(req, rep);
           expect(sol, `${arch.id} rep${rep} seed${seed}`).not.toBeNull();
           expect(req.budget).toBeGreaterThanOrEqual(req.referenceCost);
-          expect(req.targets.length).toBeGreaterThan(0);
+          // 수리 손님은 성능 목표 대신 고장 목록이 있음
+          if (arch.special === 'repair') expect(req.repair?.faults.length).toBeGreaterThan(0);
+          else expect(req.targets.length).toBeGreaterThan(0);
           expect(req.quantity).toBeGreaterThanOrEqual(arch.quantity[0]);
           expect(req.quantity).toBeLessThanOrEqual(arch.quantity[1]);
         }

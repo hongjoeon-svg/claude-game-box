@@ -1,7 +1,7 @@
 import type { Build, Category, CustomerRequest, Part } from './types';
 
-/** 조립비(원). 용산 관례 2~3만 원 */
-export const ASSEMBLY_FEE = 30000;
+/** 조립·세팅비(원): 조립 + 윈도우·드라이버 설치 + 테스트 */
+export const ASSEMBLY_FEE = 50000;
 
 /** 손님에게 새로 파는 부품 (손님이 원래 갖고 있던 부품은 제외) */
 export function newParts(build: Build, req?: Pick<CustomerRequest, 'existing'>): Part[] {
@@ -39,7 +39,7 @@ export function reputationDelta(outcome: SaleOutcome, stars: number, quantity = 
   if (outcome === 'boot_fail') return -3;
   if (outcome === 'invalid_locked') return 0;
   if (outcome !== 'sold') return -2;
-  let d = stars >= 5 ? 3 : stars >= 4.5 ? 2 : stars >= 4 ? 1 : stars >= 3 ? 0 : -1;
+  let d = stars >= 5 ? 2 : stars >= 4 ? 1 : stars >= 3 ? 0 : -1;
   if (quantity >= 5 && stars >= 4) d += 1; // 대량 주문 만족 보너스
   return d;
 }
