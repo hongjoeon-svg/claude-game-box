@@ -143,6 +143,10 @@ class SfxEngine {
   boost(): void {
     [440, 660, 880, 1320].forEach((f, i) => this.tone(f, 0.12, 'sawtooth', 0.08, undefined, i * 0.05));
   }
+  /** 알바 기계 수익 — 자주 나니까 아주 작게 */
+  autoCoin(big = false): void {
+    this.tone(big ? 1568 : 1175, 0.05, 'triangle', big ? 0.08 : 0.04);
+  }
   coin(): void {
     this.tone(988, 0.07, 'square', 0.12);
     this.tone(1319, 0.22, 'square', 0.12, undefined, 0.06);

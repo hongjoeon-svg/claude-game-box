@@ -24,7 +24,8 @@
 
       <div id="actionBar">
         <button id="shopBtn" class="bar-btn">🛒 업그레이드<span class="badge" hidden>!</span></button>
-        <button id="boostBtn" class="bar-btn boost" hidden>📺 광고 보고 코인 2배</button>
+        <button id="arcadeBtn" class="bar-btn"><span class="lbl">🏢 뽑기방</span><small id="rateText"></small><span class="badge" hidden>!</span></button>
+        <button id="boostBtn" class="bar-btn boost" hidden>📺 코인 2배</button>
       </div>
 
       <footer id="controls">
@@ -39,6 +40,8 @@
         <button id="dropBtn" aria-label="뽑기">
           <span class="drop-label">뽑기!</span>
         </button>
+        <!-- 뽑기방 화면일 때 레버 자리에 보이는 패널 -->
+        <div id="floorPanel"></div>
       </footer>
     </div>
 
@@ -53,6 +56,19 @@
         </div>
         <div id="shopList"></div>
         <div class="sheet-foot"><button id="resetBtn">진행 초기화</button></div>
+      </div>
+    </div>
+
+    <!-- 오프라인 수익 팝업 -->
+    <div id="offlinePop" class="modal" hidden>
+      <div class="modal-card">
+        <div class="modal-emoji">🌙</div>
+        <div class="modal-title">사장님 없는 동안…</div>
+        <div class="modal-sub" id="offlineSub"></div>
+        <div class="modal-coins"><span class="coin-icon"></span><span id="offlineCoins">0</span></div>
+        <button id="offlineAd" class="modal-btn ad">📺 광고 보고 2배 받기</button>
+        <button id="offlineTake" class="modal-btn">받기</button>
+        <div class="modal-note" id="offlineNote"></div>
       </div>
     </div>
 

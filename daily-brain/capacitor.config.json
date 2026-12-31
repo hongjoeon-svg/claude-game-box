@@ -1,0 +1,13 @@
+{
+  "appId": "com.example.dailybrain",
+  "appName": "뇌풀기",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#FF8A3D"
+    }
+  }
+}
